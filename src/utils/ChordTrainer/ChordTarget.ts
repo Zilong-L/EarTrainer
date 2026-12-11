@@ -93,7 +93,7 @@ export function activeNotesToPcs(activeNotes: number[]): {
 } {
   if (!activeNotes || activeNotes.length === 0) return { pcs: [] };
   const pcs = uniqSorted(activeNotes.map(mod12));
-  const bassPc = mod12(activeNotes[0]!);
+  const bassPc = mod12(Math.min(...activeNotes));
   return { pcs, bassPc };
 }
 
