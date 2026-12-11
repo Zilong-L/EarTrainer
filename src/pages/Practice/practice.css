@@ -1,0 +1,518 @@
+.studio {
+  --paper: #102624;
+  --ink: #f7f4e9;
+  --quiet: #b4cbc3;
+  --line: #3a5550;
+  --tile: #1c3733;
+  --teal: #9ce2c8;
+  --on: #11362f;
+  --red: #ffb999;
+  --wash: #284b42;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    500 16px/1.35 system-ui,
+    sans-serif;
+  color-scheme: dark;
+}
+.light .studio {
+  --paper: #f9f8f2;
+  --ink: #142f2c;
+  --quiet: #49645f;
+  --line: #cbd8d1;
+  --tile: #fff;
+  --teal: #086353;
+  --on: #fff;
+  --red: #9d3c1b;
+  --wash: #e1efe8;
+  color-scheme: light;
+}
+.studio .instrument {
+  min-height: 100vh;
+  min-height: 100svh;
+  max-width: 620px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  padding: max(6px, env(safe-area-inset-top))
+    max(18px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom))
+    max(18px, env(safe-area-inset-left));
+}
+.studio button,
+.studio a,
+.studio select {
+  min-width: 44px;
+  min-height: 46px;
+  padding: 0 10px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  touch-action: manipulation;
+  font-weight: 650;
+  font-size: 15px;
+  transition:
+    background-color 130ms,
+    color 130ms;
+}
+.studio button:focus-visible,
+.studio a:focus-visible,
+.studio select:focus-visible {
+  outline: 3px solid var(--teal);
+  outline-offset: 2px;
+}
+.studio button:enabled:active {
+  background: var(--wash);
+  color: var(--ink);
+}
+.studio button:disabled {
+  cursor: default;
+}
+.studio button svg {
+  width: 21px;
+  height: 21px;
+}
+.studio header,
+.studio .line,
+.studio label,
+.studio .lesson {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.studio header strong {
+  margin-right: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 19px;
+  letter-spacing: -0.8px;
+}
+.studio header svg {
+  color: var(--teal);
+}
+.studio nav {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  border-bottom: 1px solid var(--line);
+  gap: 2px;
+  padding: 7px 0 12px;
+}
+.studio nav button {
+  font-size: 12px;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0;
+  color: var(--quiet);
+  border-radius: 12px;
+}
+.studio [aria-pressed='true'] {
+  background: var(--wash);
+  color: var(--teal);
+}
+.studio .line {
+  font-size: 13px;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+  margin: 6px 0;
+}
+.studio .level {
+  padding: 0;
+  font-size: 15px;
+  color: var(--ink);
+}
+.studio .level b {
+  border-radius: 50%;
+  width: 23px;
+  height: 23px;
+  font-size: 13px;
+  background: var(--wash);
+  color: var(--teal);
+  line-height: 23px;
+}
+.studio .level svg {
+  width: 15px;
+}
+.studio .resonance {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 7px;
+  padding: 10px 0;
+}
+.studio .eyebrow {
+  color: var(--teal);
+  text-transform: uppercase;
+  letter-spacing: 1.65px;
+  font-size: 12px;
+  font-weight: 750;
+  min-height: 17px;
+}
+.studio h1 {
+  font:
+    normal clamp(44px, 8svh, 72px) / 1.1 Georgia,
+    serif;
+  letter-spacing: -0.045em;
+}
+.studio .signal {
+  width: 88%;
+  height: clamp(48px, 11svh, 110px);
+  stroke: var(--teal);
+  stroke-linecap: round;
+  stroke-width: 2.8;
+}
+.studio .signal path {
+  opacity: 0.45;
+}
+.studio .signal .live {
+  opacity: 1;
+}
+.studio .prompt {
+  color: var(--quiet);
+  font-size: 16px;
+  max-width: 295px;
+  text-wrap: balance;
+  min-height: 46px;
+}
+.studio .prompt b {
+  color: var(--ink);
+}
+.studio .console-area {
+  display: grid;
+  gap: 12px;
+}
+.studio .actions,
+.studio .bottom,
+.studio .sequence {
+  display: flex;
+  gap: 9px;
+}
+.studio .actions button,
+.studio .bottom button,
+.studio .pads button,
+.studio .sequence b {
+  background: var(--tile);
+  border: 1px solid var(--line);
+  flex: 1;
+}
+.studio .actions button {
+  min-height: 56px;
+}
+.studio .actions .primary,
+.studio .bottom .primary,
+.studio .pads button[aria-pressed='true'] {
+  background: var(--teal);
+  color: var(--on);
+  border-color: var(--teal);
+}
+.studio .actions .primary {
+  flex: 1.5;
+}
+.studio .pads {
+  display: grid;
+  gap: 8px;
+}
+.studio .pads button {
+  min-height: 68px;
+  font-size: 22px;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 2px;
+}
+.studio .pads small {
+  font: 600 13px/1.2 system-ui;
+  color: var(--quiet);
+}
+.studio .pads button[aria-pressed='true'] small {
+  color: inherit;
+}
+.studio .pads.phrase button {
+  font-size: 16px;
+  min-height: 52px;
+  white-space: nowrap;
+}
+.studio .pads.melody button,
+.studio .pads.rhythm button {
+  min-height: 53px;
+  font-size: 17px;
+}
+.studio .pads button:disabled,
+.studio .bottom button:disabled,
+.studio .actions button:disabled {
+  background: transparent;
+  color: var(--quiet);
+}
+.studio .pads button.correct {
+  background: var(--wash);
+  color: var(--teal);
+  border-color: var(--teal);
+}
+.studio .pads button.miss,
+.studio .sequence b.miss {
+  border: 2px solid var(--red);
+  text-decoration: underline;
+}
+.studio .sequence b {
+  font-size: 16px;
+  text-align: center;
+  border-radius: 8px;
+  padding: 4px;
+}
+.studio .bottom .helper {
+  color: var(--teal);
+  background: transparent;
+  border: 0;
+  font-size: 14px;
+}
+.studio footer {
+  font-size: 12px;
+  color: var(--quiet);
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  align-items: center;
+  min-height: 24px;
+}
+.studio dialog {
+  border: none;
+  border-radius: 24px;
+  padding: 0 20px 24px;
+  width: min(94vw, 490px);
+  max-height: 85svh;
+  margin: auto;
+  background: var(--paper);
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+.studio dialog::backdrop {
+  background: #051c1cad;
+}
+.studio dialog header {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.studio h2 {
+  font-size: 20px;
+  font-weight: 700;
+}
+.studio dialog p,
+.studio dialog h3 {
+  margin: 16px 0;
+}
+.studio dialog h3 {
+  font-size: 18px;
+  font-weight: bold;
+}
+.studio label,
+.studio .lesson {
+  min-height: 60px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  font-size: 14px;
+  gap: 8px;
+}
+.studio .lesson {
+  width: 100%;
+}
+.studio .lesson small {
+  color: var(--quiet);
+}
+.studio dialog > button:not(.lesson),
+.studio a,
+.studio select {
+  background: var(--wash);
+  color: var(--teal);
+  margin: 6px 4px 6px 0;
+}
+.studio a {
+  display: flex;
+}
+@media (max-height: 740px) {
+  .studio .resonance {
+    padding: 3px 0;
+    gap: 4px;
+  }
+  .studio .line {
+    margin: 0;
+  }
+  .studio nav {
+    padding: 2px 0 7px;
+  }
+  .studio .console-area {
+    gap: 8px;
+  }
+  .studio .pads button,
+  .studio .actions button {
+    min-height: 51px;
+  }
+  .studio .signal {
+    height: 7svh;
+  }
+  .studio h1 {
+    font-size: 42px;
+  }
+}
+@media (max-height: 640px) {
+  .studio nav button {
+    padding: 2px 0;
+  }
+  .studio .signal {
+    height: 26px;
+  }
+  .studio .prompt {
+    font-size: 14px;
+    min-height: 39px;
+  }
+  .studio h1 {
+    font-size: 34px;
+  }
+  .studio .console-area {
+    gap: 6px;
+  }
+  .studio .pads button,
+  .studio .actions button,
+  .studio .pads.melody button,
+  .studio .pads.rhythm button,
+  .studio .pads.phrase button {
+    min-height: 45px;
+    font-size: 15px;
+  }
+  .studio .instrument {
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(10px, env(safe-area-inset-right));
+  }
+  .studio .resonance {
+    gap: 1px;
+  }
+  .studio .pads {
+    gap: 5px;
+  }
+}
+@media (min-width: 850px) and (min-height: 650px) {
+  .studio .instrument {
+    padding-top: 24px;
+    padding-bottom: 24px;
+    max-width: 670px;
+  }
+  .studio .signal {
+    max-width: 420px;
+  }
+  .studio .console-area {
+    width: 100%;
+    max-width: 540px;
+    margin: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.studio .midi-link {
+  font-size: 12px;
+  letter-spacing: 0.7px;
+  min-height: 44px;
+  margin: 0;
+  background: transparent;
+  color: var(--teal);
+}
+.studio .pads.rhythm button[aria-pressed='true'] {
+  background: var(--teal);
+  color: var(--on);
+}
+.studio .actions button[aria-pressed='true'] {
+  background: var(--wash);
+  border-color: var(--teal);
+}
+.studio dialog button:disabled {
+  opacity: 0.55;
+}
+.studio .pads button:not(:disabled) {
+  border-color: var(--quiet);
+}
+.studio .pads.phrase button {
+  letter-spacing: -0.25px;
+}
+.studio .actions button {
+  white-space: nowrap;
+}
+@media (max-width: 355px) {
+  .studio .actions button {
+    font-size: 13px;
+    padding: 0 6px;
+  }
+  .studio .prompt {
+    max-width: 100%;
+  }
+  .studio .pads.phrase button {
+    font-size: 14px;
+  }
+  .studio .bottom button {
+    font-size: 13px;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .studio .instrument {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    grid-template-rows: auto auto 1fr;
+    gap: 3px 14px;
+    max-width: 900px;
+  }
+  .studio .instrument header {
+    grid-area: 1/1;
+  }
+  .studio .instrument header strong {
+    font-size: 15px;
+  }
+  .studio nav {
+    grid-area: 1/2;
+    padding: 0;
+  }
+  .studio .line {
+    grid-area: 2/1;
+  }
+  .studio .resonance {
+    grid-area: 3/1;
+  }
+  .studio .console-area {
+    grid-area: 2/2/4;
+    align-self: center;
+  }
+  .studio .console-area footer {
+    min-height: 16px;
+  }
+}
+@media (max-height: 600px) and (orientation: portrait) {
+  .studio .console-area {
+    gap: 4px;
+  }
+  .studio .instrument {
+    padding-top: max(2px, env(safe-area-inset-top));
+  }
+  .studio .signal {
+    height: 20px;
+  }
+}
+@media (min-height: 741px) and (max-height: 835px) {
+  .studio .instrument {
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .studio .resonance {
+    gap: 4px;
+    padding: 3px 0;
+  }
+  .studio .signal {
+    height: 8svh;
+  }
+}
