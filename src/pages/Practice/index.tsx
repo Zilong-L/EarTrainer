@@ -22,6 +22,8 @@ import {
   explain,
   grade,
   lessons,
+  majorKeys,
+  minorKeys,
   names,
   rhythmCounts,
   solfege,
@@ -29,6 +31,7 @@ import {
   type Question,
 } from './curriculum';
 import { score, type Part, type Sound } from './score';
+import { Timeline, type TimelineHandle } from './Timeline';
 import { Player } from './player';
 import './practice.css';
 
@@ -71,12 +74,16 @@ export default function Practice() {
   const [started, setStarted] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [player] = useState(() => new Player());
+  const [keyIndex, setKeyIndex] = useState(0);
+  const [once, setOnce] = useState(false);
+  const timeline = useRef<TimelineHandle>(null);
   const [generator, setGenerator] = useState(() => deck(lesson, seed()));
   const [q, setQ] = useState(() => generator.next());
   const [slot, setSlot] = useState(idle);
   const [part, setPart] = useState<Part>('full');
   const [synth, setSynth] = useState(false);
   const [heard, setHeard] = useState(false);
+  const [follow, setFollow] = useState(false);
   const [help, setHelp] = useState(false);
   const [input, setInput] = useState('');
   const [submitted, setSubmitted] = useState(false);
@@ -89,6 +96,7 @@ export default function Practice() {
   useEffect(() => {
     const pause = () => {
       if (document.hidden) {
+        timeline.current?.draw(-1);
         player.stop();
         setSlot(idle);
       }
@@ -104,6 +112,7 @@ export default function Practice() {
     void i18n.changeLanguage(language);
   }, [language, i18n]);
   function stop() {
+    timeline.current?.draw(-1);
     player.stop();
     setSlot(idle);
   }
@@ -118,19 +127,25 @@ export default function Practice() {
     setQ(next);
     setInput('');
     setHelp(false);
+    setFollow(false);
     setSubmitted(false);
     setHeard(false);
     setSynth(false);
     setStarted(false);
   }
-  function choose(i: number) {
+  function choose(i: number, signature = keyIndex) {
     sheet.current?.close();
-    if (i === index) return;
-    const next = deck(lessons[i], seed());
+    if (i === index && keyIndex === signature) return;
+    setKeyIndex(signature);
+    const options = lessons[i].minor ? minorKeys : majorKeys;
+    const next = deck(lessons[i], seed(), options[signature]);
     setIndex(i);
     setNumber(1);
     setGenerator(next);
     reset(next.next());
+  }
+  function performancePart(kind: Part, n: number): Part {
+    return once && n > 1 && !rhythm && kind === 'full' ? 'answer' : kind;
   }
   function play(
     kind: Part = 'full',
@@ -140,18 +155,27 @@ export default function Practice() {
   ) {
     if (question === q && !submitted && (started || kind === 'key'))
       setHelp(true);
+    timeline.current?.draw(-1);
     setComparing(compare);
     setSlot(loading);
     setPart(kind);
     void player.play(
-      score(lesson, question, sound, kind, answer),
+      score(
+        lesson,
+        question,
+        sound,
+        performancePart(kind, question === q ? number : number + 1),
+        answer
+      ),
       sound.instrument,
       (s, fallback) => {
+        if (s === failed) timeline.current?.draw(-1);
         setSlot(s);
         setSynth(fallback);
         if (s >= -1 && kind === 'full') setStarted(true);
         if (s === idle && kind === 'full') setHeard(true);
-      }
+      },
+      elapsed => timeline.current?.draw(elapsed)
     );
   }
   function next() {
@@ -186,6 +210,35 @@ export default function Practice() {
       : melody
         ? [...value].join(' · ')
         : value.split(' ').join(' – ');
+  const current = playing ? part : 'full';
+  const notes = score(
+    lesson,
+    q,
+    sound,
+    performancePart(current, number),
+    playing && comparing ? input : q.answer
+  );
+  const prompt =
+    once && number > 1 && !rhythm
+      ? mode === 'tone'
+        ? t('Name the scale degree.', '辨认这个音的级数。')
+        : mode === 'chord' && !lesson.bass
+          ? t('Name the chord.', '辨认这个和弦。')
+          : mode === 'phrase'
+            ? t('Trace every chord in order.', '依次辨认所有和弦。')
+            : lesson.prompt[lang]
+      : lesson.prompt[lang];
+  const shownAnswer = playing && comparing ? input : q.answer;
+  const syllable =
+    slot >= 0 &&
+    playing &&
+    (follow || submitted) &&
+    !rhythm &&
+    part !== 'contrast'
+      ? melody || mode === 'tone'
+        ? shownAnswer[slot] + ' · ' + solfege[+shownAnswer[slot] - 1]
+        : shownAnswer.split(' ')[slot]
+      : '';
   const title = rhythm
     ? '4 / 4'
     : q.key + ' ' + (lesson.minor ? t('minor', '小调') : t('major', '大调'));
@@ -207,25 +260,31 @@ export default function Practice() {
             : heard
               ? t('Your turn', '请作答')
               : t('Ready', '准备');
-  const hint = rhythm
-    ? t(
-        'Low clicks keep time. Tap a square for each high sound. & is halfway between beats.',
-        '低音标记节拍。点亮高音所在的格子，& 表示后半拍。'
-      )
-    : melody
+  const hint =
+    once && number > 1 && !rhythm
       ? t(
-          'Hum the line, then tap each degree. Only the order and pitches count.',
-          '先哼唱，再按音级。只评音高顺序，不评节奏。'
+          'The key stays fixed. Sing the tonic first, then listen to the entire question. Tap Hear key to check your reference.',
+          '调性保持固定。先唱主音，再听完整题目。可点“听调性”确认。'
         )
-      : mode === 'phrase'
+      : rhythm
         ? t(
-            'The first chord sets the key. Ignore it when choosing the pattern. Follow the bass.',
-            '第一个和弦定调，不计入答案。跟随低音线。'
+            'Low clicks keep time. Tap a square for each high sound. & is halfway between beats.',
+            '低音标记节拍。点亮高音所在的格子，& 表示后半拍。'
           )
-        : t(
-            'Hear I – V – I establish home. Sing the tonic through the gap, then listen for the target.',
-            '听 I – V – I 确立调性。间隙时唱出主音，再听题目。'
-          );
+        : melody
+          ? t(
+              'Hum the line, then tap each degree. Only the order and pitches count.',
+              '先哼唱，再按音级。只评音高顺序，不评节奏。'
+            )
+          : mode === 'phrase'
+            ? t(
+                'The first chord sets the key. Ignore it when choosing the pattern. Follow the bass.',
+                '第一个和弦定调，不计入答案。跟随低音线。'
+              )
+            : t(
+                'Hear I – V – I establish home. Sing the tonic through the gap, then listen for the target.',
+                '听 I – V – I 确立调性。间隙时唱出主音，再听题目。'
+              );
   const count = rhythm
     ? 8
     : melody
@@ -304,36 +363,15 @@ export default function Practice() {
             {help ? t(' · Assisted', ' · 辅助') : ''}
           </div>
           <h1>{title}</h1>
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 320 76"
-            className="signal"
-            preserveAspectRatio="none"
-          >
-            {Array.from({ length: 67 }, (_, i) => {
-              const phase = i / 67;
-              const size =
-                1.2 +
-                Math.sin(phase * Math.PI) ** 2 *
-                  (10 + 20 * Math.cos(phase * 11 - 1) ** 2) *
-                  (0.65 + 0.35 * Math.sin(i * 1.73));
-              const active =
-                playing &&
-                slot >= 0 &&
-                (rhythm
-                  ? Math.floor(phase * 4) === Math.floor(slot / 2)
-                  : Math.floor(phase * count) === slot);
-              return (
-                <path
-                  key={i}
-                  d={`M${2 + i * 4.78} ${38 - size}v${size * 2}`}
-                  className={active ? 'live' : ''}
-                />
-              );
-            })}
-          </svg>
-          <p className="prompt" aria-live="polite">
-            {submitted ? (
+          <Timeline
+            ref={timeline}
+            events={notes}
+            revealed={submitted || follow}
+          />
+          <p className="prompt" aria-live={playing ? 'off' : 'polite'}>
+            {syllable ? (
+              <b className="syllable">{syllable}</b>
+            ) : submitted ? (
               <>
                 {t('Heard', '原句')} <b>{label(q.answer)}</b>
                 <br />
@@ -350,7 +388,7 @@ export default function Practice() {
                 )}
               </>
             ) : (
-              lesson.prompt[lang]
+              prompt
             )}
           </p>
         </section>
@@ -572,6 +610,35 @@ export default function Practice() {
         ) : panel === 'settings' ? (
           <>
             <label>
+              {t('Fixed key', '固定调性')}
+              <select
+                value={keyIndex}
+                onChange={e => choose(index, Number(e.target.value))}
+              >
+                {majorKeys.map((k, i) => (
+                  <option value={i} key={k}>
+                    {k}
+                    {t(' major', ' 大调')} / {minorKeys[i]}
+                    {t(' minor', ' 小调')}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t('Key reference', '定调提示')}
+              <select
+                value={once ? 'once' : 'always'}
+                onChange={e => setOnce(e.target.value === 'once')}
+              >
+                <option value="always">
+                  {t('Every question', '每题播放')}
+                </option>
+                <option value="once">
+                  {t('First question only', '仅第一题')}
+                </option>
+              </select>
+            </label>
+            <label>
               {t('Instrument', '乐器')}
               <select
                 value={sound.instrument}
@@ -584,7 +651,10 @@ export default function Practice() {
                       instrument === 'piano' &&
                       ['brush', 'sweep'].includes(sound.style)
                         ? 'block'
-                        : sound.style,
+                        : instrument === 'guitar-acoustic' &&
+                            sound.instrument !== 'guitar-acoustic'
+                          ? 'sweep'
+                          : sound.style,
                   });
                 }}
               >
@@ -649,6 +719,12 @@ export default function Practice() {
         ) : (
           <>
             <p>{hint}</p>
+            <p>
+              {t(
+                'The line follows playback. After checking, higher marks show higher notes. The key stays fixed until you change it in Settings.',
+                '竖线跟随演奏。核对后，音越高，位置越高。调性可在设置里手动更换。'
+              )}
+            </p>
             {submitted ? (
               <>
                 <h3>{label(q.answer)}</h3>
@@ -721,6 +797,21 @@ export default function Practice() {
                     )}
                   </p>
                 )}
+                <button
+                  className="follow"
+                  onClick={() => {
+                    sheet.current?.close();
+                    setFollow(true);
+                    setHelp(true);
+                    play();
+                  }}
+                >
+                  {rhythm
+                    ? t('Clap along · assisted', '跟拍 · 辅助')
+                    : melody || mode === 'tone'
+                      ? t('Sing along · assisted', '跟唱 · 辅助')
+                      : t('Follow chords · assisted', '跟弹 · 辅助')}
+                </button>
                 <button
                   onClick={() => {
                     sheet.current?.close();

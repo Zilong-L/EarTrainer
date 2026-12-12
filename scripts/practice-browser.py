@@ -52,7 +52,7 @@ with sync_playwright() as tools:
     page.set_viewport_size(dict(width=320,height=568))
     tap("Tone")
     hear()
-    page.locator(".pads button").first.tap()
+    tap("3 Mi")
     assert "First listen 1/1" in page.locator("footer").inner_text()
     tap("Next")
     page.wait_for_timeout(260)
@@ -62,6 +62,7 @@ with sync_playwright() as tools:
     page.locator(".pads button").first.tap()
     assert "First listen 1/1" in page.locator("footer").inner_text()
     assert page.locator("footer").inner_text().endswith("/1")
+    assert page.locator("h1").inner_text()=="C major"
     tap("Melody")
     hear()
     pads = page.locator(".pads button")
@@ -110,6 +111,25 @@ with sync_playwright() as tools:
     tap("Check")
     fits()
     snapshot("suspension")
+    tap("Tone")
+    tap("Settings and classic trainers")
+    page.get_by_role("combobox", name="Key reference").select_option("once")
+    page.get_by_role("combobox", name="Fixed key").select_option("1")
+    assert page.locator("h1").inner_text()=="G major"
+    tap("Listening hint")
+    tap("Sing along · assisted")
+    page.locator(".signal .reference.sounding").first.wait_for()
+    assert page.locator(".signal .playhead").get_attribute("style").find("opacity: 0")>=0
+    page.locator(".syllable").wait_for()
+    assert "Assisted" in page.locator(".eyebrow").text_content()
+    page.get_by_role("button",name="Replay",exact=True).wait_for()
+    page.locator(".pads button").first.tap()
+    tap("Next")
+    page.locator(".signal .target.sounding").first.wait_for()
+    assert page.locator(".signal .reference").count()==0
+    assert page.locator(".syllable").count()==0
+    assert page.locator("h1").inner_text()=="G major"
+    tap("Stop")
     tap("Settings and classic trainers")
     tap("Dark theme")
     tap("中文")
