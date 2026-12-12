@@ -33,6 +33,7 @@ import {
 import { score, type Part, type Sound } from './score';
 import { Timeline, type TimelineHandle } from './Timeline';
 import { Player } from './player';
+import SongStudio from './SongStudio';
 import './practice.css';
 
 const modes: Mode[] = ['tone', 'melody', 'rhythm', 'chord', 'phrase'];
@@ -62,6 +63,7 @@ export default function Practice() {
     style: 'block',
     pace: 1,
   });
+  const [songs, setSongs] = useState(true);
   const [index, setIndex] = useState(0);
   const [stats, setStats] = useState(initial);
   const [number, setNumber] = useState(1);
@@ -92,7 +94,13 @@ export default function Practice() {
   const playing = slot >= -1 || slot === loading;
   const result = grade(lesson, q, input);
   const complete = number % 6 === 0;
-  const playable = heard && !submitted && !playing;
+  const playable =
+    !submitted && ((heard && !playing) || (part === 'full' && slot >= 0));
+  function takeOver() {
+    if (!playing) return;
+    stop();
+    setHeard(true);
+  }
   useEffect(() => {
     const pause = () => {
       if (document.hidden) {
@@ -186,6 +194,7 @@ export default function Practice() {
   }
   function check(value: string) {
     if (!playable) return;
+    takeOver();
     setSubmitted(true);
     setInput(value);
     const { correct } = grade(lesson, q, value);
@@ -218,16 +227,6 @@ export default function Practice() {
     performancePart(current, number),
     playing && comparing ? input : q.answer
   );
-  const prompt =
-    once && number > 1 && !rhythm
-      ? mode === 'tone'
-        ? t('Name the scale degree.', '辨认这个音的级数。')
-        : mode === 'chord' && !lesson.bass
-          ? t('Name the chord.', '辨认这个和弦。')
-          : mode === 'phrase'
-            ? t('Trace every chord in order.', '依次辨认所有和弦。')
-            : lesson.prompt[lang]
-      : lesson.prompt[lang];
   const shownAnswer = playing && comparing ? input : q.answer;
   const syllable =
     slot >= 0 &&
@@ -300,275 +299,301 @@ export default function Practice() {
   const level = lessons.slice(0, index + 1).filter(x => x.mode === mode).length;
   return (
     <main className="studio" lang={language}>
-      <div className="instrument">
-        <header>
-          <strong>
-            <svg width="27" height="28" viewBox="0 0 27 28" aria-hidden="true">
-              <path
-                d="M3 11v6M10 4v20M17 8v12M24 12v4"
-                stroke="currentColor"
-                strokeWidth="4"
-                strokeLinecap="round"
-              />
-            </svg>
-            Ear Trainer
-          </strong>
-          <Link className="midi-link" to="/chord-trainer">
-            MIDI
-          </Link>
-          <button
-            aria-label={t('How to practice', '练习说明')}
-            onClick={() => open('guide')}
-          >
-            <QuestionMarkCircleIcon />
-          </button>
-          <button
-            aria-label={t('Settings and classic trainers', '设置与经典练习')}
-            onClick={() => open('settings')}
-          >
-            <AdjustmentsHorizontalIcon />
-          </button>
-        </header>
-        <nav aria-label={t('Exercise', '练习')}>
-          {modes.map((m, i) => {
-            const Icon = icons[i];
-            return (
-              <button
-                key={m}
-                aria-pressed={m === mode}
-                onClick={() =>
-                  m === mode
-                    ? open('path')
-                    : choose(lessons.findIndex(l => l.mode === m))
-                }
+      {songs ? (
+        <SongStudio
+          lang={lang}
+          dark={dark}
+          setDark={setDark}
+          switchLanguage={() => setLanguage(lang ? 'en' : 'zh')}
+          drills={() => {
+            setSongs(false);
+            choose(0, keyIndex);
+          }}
+          settings={() => open('settings')}
+          sound={sound}
+          setSound={setSound}
+          keyIndex={keyIndex}
+          setKeyIndex={n => choose(index, n)}
+        />
+      ) : (
+        <div className="instrument">
+          <header>
+            <strong>
+              <svg
+                width="27"
+                height="28"
+                viewBox="0 0 27 28"
+                aria-hidden="true"
               >
-                <Icon />
-                {navLabels[i]}
+                <path
+                  d="M3 11v6M10 4v20M17 8v12M24 12v4"
+                  stroke="currentColor"
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <button
+                className="song-return"
+                onClick={() => {
+                  stop();
+                  setSongs(true);
+                }}
+              >
+                {t('Songs', '乐句')}
               </button>
-            );
-          })}
-        </nav>
-        <div className="line">
-          <button className="level" onClick={() => open('path')}>
-            <b>{level}</b>
-            {lesson.title[lang]}
-            <ChevronDownIcon />
-          </button>
-          <span>{((number - 1) % 6) + 1} / 6</span>
-        </div>
-        <section className="resonance">
-          <div role="status" className="eyebrow">
-            {status}
-            {synth ? t(' · Synth', ' · 合成音') : ''}
-            {help ? t(' · Assisted', ' · 辅助') : ''}
-          </div>
-          <h1>{title}</h1>
-          <Timeline
-            ref={timeline}
-            events={notes}
-            revealed={submitted || follow}
-          />
-          <p className="prompt" aria-live={playing ? 'off' : 'polite'}>
-            {syllable ? (
-              <b className="syllable">{syllable}</b>
-            ) : submitted ? (
-              <>
-                {t('Heard', '原句')} <b>{label(q.answer)}</b>
-                <br />
-                {result.correct ? (
-                  help ? (
-                    t('With help', '有辅助')
-                  ) : (
-                    t('First listen', '首次听辨')
-                  )
-                ) : (
-                  <>
-                    {t('Yours', '作答')} <b>{label(input)}</b>
-                  </>
-                )}
-              </>
-            ) : (
-              prompt
-            )}
-          </p>
-        </section>
-        <div className="console-area">
-          <div className="actions">
+            </strong>
+            <Link className="midi-link" to="/chord-trainer">
+              MIDI
+            </Link>
             <button
-              className="primary"
-              onClick={() => (playing ? stop() : play())}
+              aria-label={t('How to practice', '练习说明')}
+              onClick={() => open('guide')}
             >
-              {playing ? (
-                <StopIcon />
-              ) : heard ? (
-                <ArrowPathIcon />
-              ) : (
-                <PlayIcon />
-              )}
-              {playing
-                ? t('Stop', '停止')
-                : heard
-                  ? t('Replay', '重听')
-                  : t('Play', '播放')}
+              <QuestionMarkCircleIcon />
             </button>
-            {submitted ? (
-              <button onClick={() => open('guide')}>
-                {t('Listen closer', '听辨解析')}
-              </button>
-            ) : (
-              <button disabled={playing} onClick={() => play('key')}>
-                {rhythm ? t('Count in', '预备拍') : t('Hear key', '听调性')}
-              </button>
-            )}
-          </div>
-          {(build || melody) && (
-            <div className="sequence" aria-live="polite">
-              {Array.from({ length: count }, (_, i) => (
-                <b
-                  key={i}
-                  className={
-                    submitted && result.differences.includes(i) ? 'miss' : ''
+            <button
+              aria-label={t('Settings and classic trainers', '设置与经典练习')}
+              onClick={() => open('settings')}
+            >
+              <AdjustmentsHorizontalIcon />
+            </button>
+          </header>
+          <nav aria-label={t('Exercise', '练习')}>
+            {modes.map((m, i) => {
+              const Icon = icons[i];
+              return (
+                <button
+                  key={m}
+                  aria-pressed={m === mode}
+                  onClick={() =>
+                    m === mode
+                      ? open('path')
+                      : choose(lessons.findIndex(l => l.mode === m))
                   }
                 >
-                  {entered[i] || '–'}
-                </b>
-              ))}
+                  <Icon />
+                  {navLabels[i]}
+                </button>
+              );
+            })}
+          </nav>
+          <div className="line">
+            <button className="level" onClick={() => open('path')}>
+              <b>{level}</b>
+              {lesson.title[lang]}
+              <ChevronDownIcon />
+            </button>
+            <span>{((number - 1) % 6) + 1} / 6</span>
+          </div>
+          <section className="resonance">
+            <div role="status" className="eyebrow">
+              {status}
+              {synth ? t(' · Synth', ' · 合成音') : ''}
+              {help ? t(' · Assisted', ' · 辅助') : ''}
             </div>
-          )}
-          <div
-            className={'pads ' + mode}
-            style={{
-              gridTemplateColumns:
-                'repeat(' +
-                (rhythm
-                  ? 4
-                  : mode === 'phrase' && !build
-                    ? q.choices.length === 3
-                      ? 1
-                      : 2
-                    : q.choices.length > 4
-                      ? 4
-                      : q.choices.length) +
-                ',1fr)',
-            }}
-          >
-            {rhythm
-              ? Array.from({ length: 8 }, (_, i) => (
-                  <button
+            <h1 className="visually-hidden">{title}</h1>
+            <Timeline
+              ref={timeline}
+              events={notes}
+              revealed={submitted || follow}
+            />
+            <p className="prompt" aria-live={playing ? 'off' : 'polite'}>
+              {syllable ? (
+                <b className="syllable">{syllable}</b>
+              ) : submitted ? (
+                <>
+                  {t('Heard', '原句')} <b>{label(q.answer)}</b>
+                  <br />
+                  {result.correct ? (
+                    help ? (
+                      t('With help', '有辅助')
+                    ) : (
+                      t('First listen', '首次听辨')
+                    )
+                  ) : (
+                    <>
+                      {t('Yours', '作答')} <b>{label(input)}</b>
+                    </>
+                  )}
+                </>
+              ) : null}
+            </p>
+          </section>
+          <div className="console-area">
+            <div className="actions">
+              <button
+                className="primary"
+                onClick={() => (playing ? stop() : play())}
+              >
+                {playing ? (
+                  <StopIcon />
+                ) : heard ? (
+                  <ArrowPathIcon />
+                ) : (
+                  <PlayIcon />
+                )}
+                {playing
+                  ? t('Stop', '停止')
+                  : heard
+                    ? t('Replay', '重听')
+                    : t('Play', '播放')}
+              </button>
+              {submitted ? (
+                <button onClick={() => open('guide')}>
+                  {t('Listen closer', '听辨解析')}
+                </button>
+              ) : (
+                <button disabled={playing} onClick={() => play('key')}>
+                  {rhythm ? t('Count in', '预备拍') : t('Hear key', '听调性')}
+                </button>
+              )}
+            </div>
+            {(build || melody) && (
+              <div className="sequence" aria-live="polite">
+                {Array.from({ length: count }, (_, i) => (
+                  <b
                     key={i}
-                    aria-label={
-                      t('Beat ', '拍 ') +
-                      (Math.floor(i / 2) + 1) +
-                      (i % 2 ? t(' and', ' 后半拍') : '')
-                    }
-                    disabled={!playable}
-                    aria-pressed={pattern[i] === '1'}
                     className={
                       submitted && result.differences.includes(i) ? 'miss' : ''
                     }
+                  >
+                    {entered[i] || '–'}
+                  </b>
+                ))}
+              </div>
+            )}
+            <div
+              className={'pads ' + mode}
+              style={{
+                gridTemplateColumns:
+                  'repeat(' +
+                  (rhythm
+                    ? 4
+                    : mode === 'phrase' && !build
+                      ? q.choices.length === 3
+                        ? 1
+                        : 2
+                      : q.choices.length > 4
+                        ? 4
+                        : q.choices.length) +
+                  ',1fr)',
+              }}
+            >
+              {rhythm
+                ? Array.from({ length: 8 }, (_, i) => (
+                    <button
+                      key={i}
+                      aria-label={
+                        t('Beat ', '拍 ') +
+                        (Math.floor(i / 2) + 1) +
+                        (i % 2 ? t(' and', ' 后半拍') : '')
+                      }
+                      disabled={!playable}
+                      aria-pressed={pattern[i] === '1'}
+                      className={
+                        submitted && result.differences.includes(i)
+                          ? 'miss'
+                          : ''
+                      }
+                      onClick={() =>
+                        setInput(
+                          pattern.slice(0, i) +
+                            (pattern[i] === '1' ? '0' : '1') +
+                            pattern.slice(i + 1)
+                        )
+                      }
+                    >
+                      {i % 2 ? '&' : i / 2 + 1}
+                      <small>{pattern[i] === '1' ? '●' : '○'}</small>
+                    </button>
+                  ))
+                : q.choices.map(n => (
+                    <button
+                      key={n}
+                      disabled={
+                        !playable ||
+                        ((melody || build) && entered.length >= count)
+                      }
+                      className={
+                        !multi && submitted
+                          ? n === q.answer
+                            ? 'correct'
+                            : n === input
+                              ? 'miss'
+                              : ''
+                          : ''
+                      }
+                      onClick={() => {
+                        takeOver();
+                        if (melody || build)
+                          setInput([...entered, n].join(join));
+                        else check(n);
+                      }}
+                    >
+                      {label(n)}
+                      {(mode === 'tone' || melody) && (
+                        <small>{solfege[+n - 1]}</small>
+                      )}
+                      {lesson.bass && mode === 'chord' && (
+                        <small>
+                          {n === 'I'
+                            ? t('Root', '根音')
+                            : n === 'I⁶'
+                              ? t('Third', '三音')
+                              : t('Fifth', '五音')}
+                        </small>
+                      )}
+                    </button>
+                  ))}
+            </div>
+            <div className={submitted || multi ? 'bottom' : 'bottom empty'}>
+              {submitted ? (
+                <>
+                  {complete && index < lessons.length - 1 && (
+                    <button onClick={() => choose(index + 1)}>
+                      {t('Next lesson', '下一课')}
+                    </button>
+                  )}
+                  <button className="primary" onClick={next}>
+                    {complete
+                      ? t('Keep practicing', '继续练习')
+                      : t('Next', '下一题')}
+                    <ArrowRightIcon />
+                  </button>
+                </>
+              ) : multi ? (
+                <>
+                  <button
+                    disabled={!playable || !input}
                     onClick={() =>
-                      setInput(
-                        pattern.slice(0, i) +
-                          (pattern[i] === '1' ? '0' : '1') +
-                          pattern.slice(i + 1)
-                      )
+                      setInput(rhythm ? '' : entered.slice(0, -1).join(join))
                     }
                   >
-                    {i % 2 ? '&' : i / 2 + 1}
-                    <small>{pattern[i] === '1' ? '●' : '○'}</small>
+                    {rhythm ? t('Clear', '清空') : t('Undo', '撤销')}
                   </button>
-                ))
-              : q.choices.map(n => (
                   <button
-                    key={n}
+                    className="primary"
                     disabled={
                       !playable ||
-                      ((melody || build) && entered.length >= count)
+                      (melody || build
+                        ? entered.length !== count
+                        : !pattern.includes('1'))
                     }
-                    className={
-                      !multi && submitted
-                        ? n === q.answer
-                          ? 'correct'
-                          : n === input
-                            ? 'miss'
-                            : ''
-                        : ''
-                    }
-                    onClick={() =>
-                      melody || build
-                        ? setInput([...entered, n].join(join))
-                        : check(n)
-                    }
+                    onClick={() => check(input)}
                   >
-                    {label(n)}
-                    {(mode === 'tone' || melody) && (
-                      <small>{solfege[+n - 1]}</small>
-                    )}
-                    {lesson.bass && mode === 'chord' && (
-                      <small>
-                        {n === 'I'
-                          ? t('Root', '根音')
-                          : n === 'I⁶'
-                            ? t('Third', '三音')
-                            : t('Fifth', '五音')}
-                      </small>
-                    )}
+                    {t('Check', '核对')}
                   </button>
-                ))}
+                </>
+              ) : null}
+            </div>
+            <footer>
+              {t('First listen', '首次听辨')} {stats.hits}/{stats.tries}{' '}
+              <span>·</span> {t('Assisted', '辅助')} {stats.helpedHits}/
+              {stats.helped}
+            </footer>
           </div>
-          <div className="bottom">
-            {submitted ? (
-              <>
-                {complete && index < lessons.length - 1 && (
-                  <button onClick={() => choose(index + 1)}>
-                    {t('Next lesson', '下一课')}
-                  </button>
-                )}
-                <button className="primary" onClick={next}>
-                  {complete
-                    ? t('Keep practicing', '继续练习')
-                    : t('Next', '下一题')}
-                  <ArrowRightIcon />
-                </button>
-              </>
-            ) : multi ? (
-              <>
-                <button
-                  disabled={!playable || !input}
-                  onClick={() =>
-                    setInput(rhythm ? '' : entered.slice(0, -1).join(join))
-                  }
-                >
-                  {rhythm ? t('Clear', '清空') : t('Undo', '撤销')}
-                </button>
-                <button
-                  className="primary"
-                  disabled={
-                    !playable ||
-                    (melody || build
-                      ? entered.length !== count
-                      : !pattern.includes('1'))
-                  }
-                  onClick={() => check(input)}
-                >
-                  {t('Check', '核对')}
-                </button>
-              </>
-            ) : (
-              <button className="helper" onClick={() => open('guide')}>
-                {heard
-                  ? t('Need a hint?', '需要提示？')
-                  : t('Listening hint', '听辨提示')}
-              </button>
-            )}
-          </div>
-          <footer>
-            {t('First listen', '首次听辨')} {stats.hits}/{stats.tries}{' '}
-            <span>·</span> {t('Assisted', '辅助')} {stats.helpedHits}/
-            {stats.helped}
-          </footer>
         </div>
-      </div>
+      )}
       <dialog
         ref={sheet}
         aria-labelledby="sheet-heading"
@@ -718,6 +743,7 @@ export default function Practice() {
           </>
         ) : (
           <>
+            <p>{lesson.prompt[lang]}</p>
             <p>{hint}</p>
             <p>
               {t(

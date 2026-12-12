@@ -8,6 +8,7 @@ export interface Sound {
   pace: number;
 }
 export interface Event {
+  role?: 'marker' | 'lead' | 'bass' | 'drum' | 'comp';
   time: number;
   duration: number;
   pitch: number;

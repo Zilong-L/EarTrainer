@@ -581,3 +581,435 @@
     font-size: 18px;
   }
 }
+
+.studio .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.studio .bottom.empty {
+  min-height: 46px;
+}
+.studio .song-return {
+  padding: 0 4px;
+  color: var(--teal);
+}
+.studio .song {
+  --accent: #ffc28d;
+  --spot: #51392d;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: max(10px, env(safe-area-inset-top))
+    max(18px, env(safe-area-inset-right)) max(9px, env(safe-area-inset-bottom))
+    max(18px, env(safe-area-inset-left));
+  max-width: 680px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+}
+.light .studio .song {
+  --accent: #ae4a19;
+  --spot: #fcead9;
+}
+.studio .song header strong {
+  gap: 5px;
+  font-weight: 750;
+}
+.studio .song header strong svg {
+  width: 23px;
+}
+.studio .song .lab {
+  background: var(--wash);
+  color: var(--teal);
+  gap: 5px;
+}
+.studio .song .drills {
+  color: var(--quiet);
+  margin-right: 5px;
+}
+.studio .song nav {
+  padding: 15px 0 10px;
+  gap: 4px;
+}
+.studio .song nav button {
+  font-size: 14px;
+}
+.song .toolbar,
+.song .styles,
+.song .song-tools {
+  display: flex;
+  align-items: center;
+}
+.song .toolbar,
+.song .song-tools {
+  justify-content: space-between;
+}
+.song .toolbar {
+  margin-top: 10px;
+}
+.studio .song .length {
+  padding: 0;
+  font-size: 15px;
+}
+.studio .song .length svg {
+  width: 14px;
+}
+.song .styles {
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  overflow: hidden;
+  gap: 1px;
+}
+.studio .styles button {
+  min-width: 60px;
+  border-radius: 15px;
+  font-size: 14px;
+}
+.studio .styles button[aria-pressed='true'] {
+  background: var(--teal);
+  color: var(--on);
+}
+.song .song-stage {
+  flex: 1;
+  justify-content: center;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(13px, 3.5svh, 38px);
+  text-align: center;
+  align-items: center;
+  padding: 14px 0;
+}
+.song .turn {
+  font-size: 17px;
+  font-weight: 650;
+  color: var(--teal);
+  min-height: 24px;
+  line-height: 24px;
+}
+.song .music-line {
+  display: grid;
+  width: 100%;
+  align-items: center;
+  row-gap: 20px;
+}
+.song .symbol {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.song .symbol.measure {
+  border-left: 1px solid var(--line);
+}
+.song .symbol > div {
+  font:
+    500 clamp(34px, 6svh, 58px) / 1.2 Georgia,
+    serif;
+  min-width: 1.35em;
+  height: 1.35em;
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+.song .symbol.test {
+  color: var(--accent);
+}
+.song .symbol.off {
+  color: var(--red);
+}
+.song .symbol .hole {
+  border: 1.8px dashed var(--accent);
+  border-radius: 50%;
+  background: var(--spot);
+}
+.song .symbol.now > div {
+  border-radius: 50%;
+  background: var(--wash);
+  color: var(--teal);
+  box-shadow: 0 0 0 5px var(--wash);
+}
+.song .symbol.now.test > div {
+  color: var(--accent);
+  background: var(--spot);
+  box-shadow: 0 0 0 5px var(--spot);
+}
+.song .symbol small {
+  font-size: 14px;
+  min-height: 18px;
+  font-weight: 600;
+  color: var(--quiet);
+}
+.song .symbol.off small {
+  color: var(--red);
+}
+.song .dense .symbol > div {
+  font-size: clamp(19px, 6.7vw, 36px);
+}
+.song .dense .symbol small {
+  font-size: 12px;
+}
+.song .changes .symbol > div {
+  font: 650 clamp(17px, 5vw, 28px) / 1.1 system-ui;
+  letter-spacing: -0.04em;
+}
+.song .short:after,
+.song .dotted:after {
+  content: '';
+  position: absolute;
+  width: 0.65em;
+  height: 2px;
+  background: currentColor;
+  bottom: 0.025em;
+}
+.song .dotted:after {
+  height: 0.115em;
+  width: 0.115em;
+  border-radius: 50%;
+  right: 0.04em;
+  bottom: 0.58em;
+}
+.song .meter {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  height: 6px;
+}
+.song .meter i {
+  height: 5px;
+  width: 20px;
+  border-radius: 4px;
+  background: var(--line);
+}
+.song .meter .lit {
+  background: var(--teal);
+}
+.song .result {
+  min-height: 21px;
+  color: var(--quiet);
+  font-size: 14px;
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.song .song-controls {
+  display: grid;
+  width: 100%;
+  gap: 14px;
+  margin: auto;
+}
+.song .note-keys {
+  display: grid;
+  gap: 7px;
+  min-height: 116px;
+}
+.studio .note-keys button,
+.studio .song .tap-pad,
+.studio .song .hands {
+  border: 1px solid var(--line);
+  background: var(--tile);
+  padding: 3px;
+  font-size: 24px;
+  min-height: 54px;
+  flex-direction: column;
+  gap: 3px;
+}
+.studio .note-keys small {
+  font-size: 13px;
+  color: var(--quiet);
+}
+.studio .note-keys button:enabled {
+  border-color: var(--teal);
+}
+.studio .note-keys button:active:enabled,
+.studio .song .tap-pad:active:enabled,
+.studio .ivory button:active:enabled {
+  background: var(--teal);
+  color: var(--on);
+}
+.studio .song .harmony button {
+  font-size: 18px;
+}
+.studio .song .hands,
+.studio .song .tap-pad {
+  font-size: 20px;
+  min-height: 116px;
+}
+.studio .song .tap-pad:enabled {
+  border-color: var(--teal);
+}
+.studio .song .actions button {
+  font-size: 16px;
+  padding: 0 9px;
+  flex: 1;
+}
+.studio .song .song-tools button {
+  color: var(--teal);
+  font-size: 14px;
+  padding: 0 6px;
+}
+.studio .song .song-tools button:disabled {
+  opacity: 0.55;
+}
+.song .song-tools span {
+  font-size: 12px;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+.song .ivory {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  position: relative;
+  height: 116px;
+}
+.studio .song .ivory button {
+  border-radius: 5px;
+  background: white;
+  color: #152c28;
+  border: 1px solid #71857b;
+  align-items: end;
+  padding: 0 0 6px;
+  min-width: 0;
+}
+.studio .song .ivory .black {
+  position: absolute;
+  transform: translateX(-50%);
+  top: 0;
+  height: 56%;
+  background: #18332e;
+  color: white;
+  width: 10%;
+}
+.song dialog input {
+  height: 26px;
+  width: 26px;
+  accent-color: var(--teal);
+}
+.song dialog label {
+  min-height: 54px;
+  cursor: pointer;
+}
+.song dialog select {
+  font-size: 16px;
+}
+@media (max-width: 365px) {
+  .studio .song {
+    padding-inline: 10px;
+  }
+  .studio .song header strong {
+    font-size: 16px;
+  }
+  .studio .song .drills,
+  .studio .song .lab {
+    font-size: 13px;
+    padding: 0 7px;
+  }
+  .studio .song nav button {
+    font-size: 12px;
+  }
+  .studio .song .song-tools button {
+    font-size: 12px;
+    padding: 0 4px;
+  }
+  .studio .song .actions button {
+    font-size: 14px;
+  }
+  .song .song-tools span {
+    font-size: 11px;
+  }
+  .song .dense .symbol small {
+    font-size: 10px;
+  }
+}
+@media (max-height: 700px) {
+  .studio .song {
+    padding-block: max(3px, env(safe-area-inset-top))
+      max(3px, env(safe-area-inset-bottom));
+  }
+  .studio .song nav {
+    padding: 3px 0 5px;
+  }
+  .song .toolbar {
+    margin-top: 4px;
+  }
+  .song .song-stage {
+    padding: 5px 0;
+    gap: 10px;
+  }
+  .song .music-line {
+    row-gap: 6px;
+  }
+  .song .song-controls {
+    gap: 6px;
+  }
+  .song .note-keys,
+  .studio .song .hands,
+  .studio .song .tap-pad {
+    min-height: 100px;
+  }
+  .studio .note-keys button {
+    min-height: 46px;
+    font-size: 20px;
+    gap: 1px;
+  }
+  .song .dense .symbol {
+    gap: 1px;
+  }
+  .studio .song .actions button {
+    min-height: 48px;
+  }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  .studio .song {
+    display: grid;
+    max-width: 960px;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 16px;
+    grid-template-rows: auto auto 1fr;
+    padding-inline: max(8px, env(safe-area-inset-left))
+      max(8px, env(safe-area-inset-right));
+  }
+  .song .toolbar {
+    grid-area: 2/1;
+  }
+  .song .song-stage {
+    grid-area: 3/1;
+  }
+  .song .song-controls {
+    grid-area: 2/2/4;
+  }
+  .studio .song header strong {
+    font-size: 15px;
+  }
+  .studio .song nav button {
+    font-size: 12px;
+  }
+  .song .dense .symbol > div {
+    font-size: 19px;
+  }
+  .song .dense .symbol small {
+    font-size: 10px;
+  }
+}
+.song .symbol .long:after {
+  content: '';
+  position: absolute;
+  height: 2px;
+  background: currentColor;
+  width: 0.31em;
+  right: -0.02em;
+  top: 52%;
+}
+@media (max-height: 600px) {
+  .song .song-stage {
+    gap: 5px;
+    padding: 2px 0;
+  }
+  .song .ivory {
+    height: 100px;
+  }
+}

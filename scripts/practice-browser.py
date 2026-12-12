@@ -41,6 +41,7 @@ with sync_playwright() as tools:
         if folder:
             page.screenshot(path=f"{folder}/{name}.png")
 
+    tap("Drills")
     for i in range(19):
         if i:
             page.locator(".level").tap()
@@ -116,7 +117,7 @@ with sync_playwright() as tools:
     page.get_by_role("combobox", name="Key reference").select_option("once")
     page.get_by_role("combobox", name="Fixed key").select_option("1")
     assert page.locator("h1").inner_text()=="G major"
-    tap("Listening hint")
+    tap("How to practice")
     tap("Sing along · assisted")
     page.locator(".signal .reference.sounding").first.wait_for()
     assert page.locator(".signal .playhead").get_attribute("style").find("opacity: 0")>=0

@@ -4,7 +4,11 @@ import { endTime, type Event } from './score';
 export function timeline(events: Event[], revealed: boolean) {
   const rhythm = events[0].click;
   const hidden = !revealed;
-  const visible = events.filter(e => e.slot < 0 || revealed);
+  const visible = events.filter(e => e.slot >= 0 && revealed);
+  const refs = events.filter(e => e.slot < 0);
+  const starts = refs.filter(
+    (e, i) => !i || rhythm || e.pitch < refs[i - 1].pitch
+  );
   const targets = events.filter(e => e.slot >= 0);
   const pulse = targets.filter((e, i) => !i || targets[i - 1].slot !== e.slot);
   const last = pulse[pulse.length - 1];
@@ -44,11 +48,18 @@ export function timeline(events: Event[], revealed: boolean) {
     : [];
   return {
     limit,
-    bars,
+    bars: [
+      ...starts.map((e, i) => ({
+        x: x(e.time),
+        y: 38,
+        width: 6,
+        at: e.time,
+        answer: false,
+        duration: (starts[i + 1]?.time ?? targets[0]?.time ?? limit) - e.time,
+      })),
+      ...bars,
+    ],
     markers,
-    split:
-      targets.length && visible.some(e => e.slot < 0)
-        ? x(targets[0].time) - 6
-        : null,
+    split: targets.length && refs.length ? x(targets[0].time) - 6 : null,
   };
 }

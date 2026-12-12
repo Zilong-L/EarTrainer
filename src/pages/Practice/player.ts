@@ -153,12 +153,16 @@ export class Player {
       if (ctx.state !== 'running') await ctx.resume();
       const buffers = await Promise.all(
         events.map(e =>
-          e.click ? null : this.load(ctx, instrument, e.pitch).catch(() => null)
+          e.click || !e.gain
+            ? null
+            : this.load(ctx, instrument, e.pitch).catch(() => null)
         )
       );
       if (id !== this.id) return;
       if (ctx.state !== 'running') throw Error('Interrupted');
-      const fallback = buffers.some((b, i) => !b && !events[i].click);
+      const fallback = buffers.some(
+        (b, i) => !b && !!events[i].gain && !events[i].click
+      );
       const bus = (this.bus = ctx.createGain());
       const mix = ctx.createDynamicsCompressor();
       mix.threshold.value = -4;
@@ -209,8 +213,9 @@ export class Player {
           // Restore headroom used by equal-power stereo panning and
           // quieter inner voices. Do not boost synthesized fallback tones.
           const solo =
-            e.slot >= 0 &&
-            !events.some(other => other !== e && other.slot === e.slot);
+            e.role === 'lead' ||
+            (e.slot >= 0 &&
+              !events.some(other => other !== e && other.slot === e.slot));
           const volume = e.gain * sample.gain * (solo ? 1.38 : 1.78);
           const release = e.release ?? 0.15;
           env.gain.setValueAtTime(0, at);
