@@ -206,6 +206,7 @@ export const keys: Record<string, number> = {
   F: 53,
   G: 43,
   A: 45,
+  B: 47,
   E: 52,
 };
 export const steps = [0, 2, 4, 5, 7, 9, 11];
@@ -355,7 +356,15 @@ export interface Question {
   wide: boolean;
   review: boolean;
 }
-export function deck(l: Lesson, seed: number) {
+export const majorKeys = ['C', 'G', 'D', 'F'] as const;
+export const minorKeys = ['A', 'E', 'B', 'D'] as const;
+export function deck(
+  l: Lesson,
+  seed: number,
+  key: string = l.minor ? 'A' : 'C'
+) {
+  const options: readonly string[] = l.minor ? minorKeys : majorKeys;
+  if (!options.includes(key)) throw new RangeError('Unsupported practice key');
   const random = seeded(seed);
   let bag: string[] = [],
     count = 0;
@@ -371,8 +380,6 @@ export function deck(l: Lesson, seed: number) {
       if (!bag.length) bag = shuffle([...l.pool, ...l.pool], random);
       const answer = review ? shuffle([...weak], random)[0] : bag.pop()!;
       if (review) weak.delete(answer);
-      const keys = l.minor ? ['A', 'D', 'E'] : ['C', 'D', 'F', 'G'];
-      const key = shuffle(keys, random)[0];
       const choices =
         l.pads ?? (l.mode === 'rhythm' ? [] : shuffle(l.pool, random));
       return {

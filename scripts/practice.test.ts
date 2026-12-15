@@ -158,7 +158,7 @@ test('strum offsets differ from broken chords and do not move the next beat', ()
   const times = (style: Sound['style']) =>
     score(lessons[4], q, { ...guitar, style }, 'answer', 'I V I');
   for (const [style, spread] of [
-    ['block', 0],
+    ['block', 0.009],
     ['sweep', 0.059],
     ['brush', 0.19],
     ['broken', 0.864 * 0.65],
@@ -189,3 +189,63 @@ test('rhythm count-in, consistent pulse, missing hits and chord token feedback',
     [1]
   );
 });
+
+import {majorKeys,minorKeys} from '../src/pages/Practice/curriculum'
+import {timeline} from '../src/pages/Practice/notation'
+import {sampleSettings,audibleTime} from '../src/pages/Practice/player'
+test('No surprise modulations, including on reviews and after multiple sets',()=>{
+ for(const lesson of lessons){
+  assert.equal(deck(lesson,93).next().key,lesson.minor?'A':'C')
+  for(const key of lesson.minor?minorKeys:majorKeys){
+   const session=deck(lesson,93,key)
+   for(let i=0;i<60;i++){
+     const q=session.next()
+     assert.equal(q.key,key)
+     session.mark(q.answer,false,false)
+   }
+  }
+ }
+ assert.throws(()=>deck(lessons[0],99,'unknown'))
+})
+test('All arrangements retain requested bass and pitch classes, including sevenths and altered bass',()=>{
+ for(const lesson of lessons.filter(l=>l.mode==='phrase'||l.mode==='chord'))
+ for(const key of lesson.minor?minorKeys:majorKeys)
+ for(const sound of [piano,guitar])
+ for(const upper of [false,true])
+ for(const answer of lesson.pool){
+   const q={...deck(lesson,33,key).next(),answer,upper}
+   const notes=score(lesson,q,sound,'answer')
+   for(const [i,s] of answer.split(' ').entries()){
+    const pitches=notes.filter(e=>e.slot===i).map(e=>e.pitch)
+    const expected=voice(key,s)
+    assert.equal(Math.min(...pitches)%12,expected[0]%12)
+    assert.deepEqual(new Set(pitches.map(n=>n%12)),new Set(expected.map(n=>n%12)))
+    assert(pitches.every(p=>p>=40&&p<=76))
+   }
+ }
+})
+test('Blind animation is identical for every answer. Feedback is derived from audible events',()=>{
+ for(const lesson of lessons) for(const sound of [piano,guitar,{...piano,style:'broken' as const}]){
+   const q=deck(lesson,4).next()
+   const signature=timeline(score(lesson,q,sound),false)
+   for(const answer of lesson.pool){
+     const events=score(lesson,{...q,answer},sound)
+     assert.deepEqual(timeline(events,false),signature)
+     assert.deepEqual(timeline(events,true).bars.map(b=>b.at),events.filter(e=>e.gain).map(e=>e.time))
+   }
+ }
+})
+test('Replays preserve expressive timing and the release of the final note',()=>{
+ const q=deck(lessons[1],42).next()
+ const phrase=score(lessons[1],q,piano,'answer')
+ assert.deepEqual(phrase,score(lessons[1],q,piano,'answer'))
+ assert(new Set(phrase.map(e=>e.gain)).size>1)
+ assert(phrase[2].duration>phrase[0].duration)
+ assert(endTime(phrase)>phrase[2].time+phrase[2].duration+.3)
+ for(const sound of [piano,guitar]) for(let n=40;n<=76;n++){
+   const take=sampleSettings(sound.instrument,n)
+   assert(Math.abs(1200*Math.log2(take.rate)-(n-nearest(n))*100)<8)
+   assert(take.offset>=0&&take.offset<.01)
+ }
+ assert.equal(audibleTime({currentTime:3,outputLatency:.1} as AudioContext),2.9)
+})

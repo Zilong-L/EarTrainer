@@ -1,4 +1,5 @@
 import { keys, steps, voice, type Lesson, type Question } from './curriculum';
+import { guitarShape, pianoShape } from './voicing';
 export type Style = 'block' | 'broken' | 'brush' | 'sweep';
 export type Instrument = 'piano' | 'guitar-acoustic';
 export interface Sound {
@@ -13,6 +14,8 @@ export interface Event {
   gain: number;
   slot: number;
   click?: boolean;
+  release?: number;
+  touch?: number;
 }
 export type Part = 'full' | 'key' | 'answer' | 'contrast';
 export function score(
@@ -25,71 +28,91 @@ export function score(
   const events: Event[] = [];
   let time = 0;
   const beat = 0.72 * sound.pace;
-  function add(
-    notes: number[],
-    span: number,
-    slot: number,
-    style: Style = 'block',
-    click = false
-  ) {
-    const sweep = style === 'brush' ? 0.19 : style === 'sweep' ? 0.059 : 0;
-    const gain = (click ? 0.19 : 0.56) / Math.sqrt(Math.max(1, notes.length));
-    notes.forEach((pitch, i) => {
-      const fraction = i / Math.max(1, notes.length - 1);
-      const delay =
-        style === 'broken' ? fraction * span * 0.65 : sweep * fraction ** 0.84;
-      events.push({
-        time: time + delay,
-        pitch,
-        slot,
-        click,
-        gain: gain * (i === 0 ? 1 : 0.88 + 0.1 * fraction),
-        duration: Math.min(1.47, span * 0.86 - delay),
-      });
-    });
-    time += span;
+  const guitar = sound.instrument === 'guitar-acoustic';
+  let previous: number[] = [];
+  function hit(pitch: number, slot: number, gain: number) {
+    events.push({ pitch, slot, time, gain, duration: 0.096, click: true });
   }
   function harmony(
     key: string,
     symbol: string,
     slot: number,
     span: number,
-    wide = false,
-    upper = false
+    accent: number,
+    final = false,
+    contrast = false
   ) {
-    let notes = voice(key, symbol, wide, upper);
-    // Full, standard-tuning open shapes on the common roots.
+    const reference = slot < 0;
+    const raw = voice(key, symbol);
+    // Bass lessons stay in a single register across alternatives.
     if (
-      sound.instrument === 'guitar-acoustic' &&
-      notes.length === 3 &&
-      !symbol.includes('⁶') &&
-      !l.bass &&
-      !l.pool.some(pattern => /sus|[79]/.test(pattern)) &&
-      !wide &&
-      !upper
-    ) {
-      const open: Record<number, number[]> = {
-        48: [48, 52, 55, 60, 64],
-        50: [50, 57, 62, 66],
-        43: [43, 47, 50, 55, 59, 67],
-        55: [43, 47, 50, 55, 59, 67],
-        45: [45, 52, 57, 61, 64],
-        52: [52, 56, 59, 64],
-      };
-      const shape = open[notes[0]];
-      if (
-        shape &&
-        notes[1] - notes[0] === 4 &&
-        (symbol === 'I' || symbol === 'IV' || symbol === 'V' || symbol === 'VI')
-      )
-        notes = shape;
-    }
-    add(notes, span, slot, sound.style);
+      !contrast &&
+      ['V', 'V7', 'V9', 'Vsus4'].includes(symbol) &&
+      raw[0] >= 52
+    )
+      raw.forEach((n, i) => (raw[i] = n - 12));
+    const high = !reference && !contrast && !l.bass && q.upper;
+    const wide = !reference && !contrast && !l.bass && q.wide;
+    const notes = guitar
+      ? guitarShape(raw, high)
+      : pianoShape(raw, wide, high, contrast ? [] : previous);
+    previous = notes;
+    const n = notes.length;
+    const spread =
+      sound.style === 'broken'
+        ? span * 0.65
+        : sound.style === 'brush'
+          ? 0.19
+          : sound.style === 'sweep'
+            ? 0.059
+            : guitar
+              ? 0.009
+              : 0.016;
+    const roll = sound.style === 'broken';
+    notes.forEach((pitch, i) => {
+      const bass = i === 0;
+      const top = i === n - 1;
+      const f = i / (n - 1);
+      // The thumb lands first. The pick accelerates through the middle
+      // strings. Broken chords have a distinct, even finger pattern.
+      const offset =
+        spread *
+        (roll
+          ? f + Math.sin(f * Math.PI * 2) * 0.018
+          : guitar
+            ? f ** 0.79
+            : f ** 1.28);
+      const emphasis = bass
+        ? l.bass
+          ? 1.04
+          : 0.88
+        : top
+          ? 1
+          : roll
+            ? 0.84
+            : i % 2
+              ? 0.63
+              : 0.72;
+      const touch = accent * emphasis;
+      const lift = final ? 0.98 : roll ? 0.97 : guitar ? 0.91 : 0.94;
+      const duration = Math.min(1.65, span * lift - offset);
+      const release = final ? (guitar ? 0.39 : 0.33) : guitar ? 0.17 : 0.135;
+      events.push({
+        time: time + offset,
+        duration,
+        pitch,
+        gain: (touch * (guitar ? 0.58 : 0.54)) / Math.sqrt(n),
+        slot,
+        release,
+        touch,
+      });
+    });
+    time += span;
   }
   if (part === 'contrast') {
     for (const key of ['C', 'D']) {
       (key === 'C' ? ['I', 'V', 'I'] : ['I', 'IV', 'I']).forEach((s, i) =>
-        harmony(key, s, i, beat)
+        harmony(key, s, i, beat, [0.91, 1, 0.84][i], i === 2, true)
       );
       time += 0.45;
     }
@@ -97,56 +120,81 @@ export function score(
   }
   if (l.mode === 'rhythm') {
     if (part !== 'answer')
-      for (let i = 0; i < 4; i++)
-        add([i === 0 ? 78 : 72], beat, -1, 'block', true);
+      for (let i = 0; i < 4; i++) {
+        hit(i === 0 ? 78 : 72, -1, i === 0 ? 0.21 : 0.145);
+        time += beat;
+      }
     if (part !== 'key')
       for (let i = 0; i < 8; i++) {
-        events.push({
-          time,
-          pitch: 60,
-          gain: i % 2 === 0 ? 0.115 : 0,
-          duration: beat / 2 - 0.105,
-          slot: i,
-          click: true,
-        });
-        add(input[i] === '1' ? [88] : [], beat / 2, i, 'block', true);
+        hit(60, i, i % 2 === 0 ? (i === 0 ? 0.15 : 0.112) : 0);
+        if (input[i] === '1') hit(88, i, i % 2 ? 0.155 : 0.19);
+        // Include the rests in the length of the bar.
+        events[events.length - 1].duration = beat / 2 - 0.105;
+        time += beat / 2;
       }
     return events;
   }
   if (part !== 'answer') {
     const tonic = l.minor ? 'i' : 'I';
-    const ref = l.mode === 'phrase' ? [tonic] : [tonic, 'V', tonic];
-    ref.forEach(s =>
-      harmony(q.key, s, -1, ref.length === 1 ? beat : beat * 0.73)
-    );
-    time += 0.35;
+    if (l.mode === 'phrase') {
+      harmony(q.key, tonic, -1, beat * 1.23, 0.81, true);
+      time += beat * 0.42;
+    } else {
+      // Pickup, dominant, arrival. Leave air before the learner's line.
+      harmony(q.key, tonic, -1, beat * 0.72, 0.77);
+      harmony(q.key, 'V', -1, beat * 0.72, 0.89);
+      harmony(q.key, tonic, -1, beat * 1.02, 0.69, true);
+      time += beat * 0.46;
+    }
   }
   if (part === 'key') return events;
+  previous = [];
   if (l.mode === 'tone' || l.mode === 'melody') {
     const base = keys[q.key] + (q.upper ? 12 : 0);
-    [...input].forEach((n, i) =>
-      add(
-        [base + steps[+n - 1]],
-        beat *
-          (l.mode === 'tone' ? 1.6 : l.pads?.length === 7 && i < 2 ? 0.5 : 1),
-        i
-      )
-    );
+    const pitches = [...input].map(n => base + steps[+n - 1]);
+    const length = pitches.length;
+    pitches.forEach((pitch, i) => {
+      const last = i === length - 1;
+      const short = length === 5 && i < 2;
+      const beats = length === 1 ? 1.72 : last ? 1.38 : short ? 0.5 : 1;
+      const span = beat * beats;
+      // Phrase-level inflection shared by every answer of the same length.
+      const touch =
+        length === 1
+          ? 1
+          : last
+            ? 0.84
+            : i === 0
+              ? 0.96
+              : i === 1
+                ? 0.81
+                : i === 2
+                  ? 1
+                  : 0.9;
+      const duration =
+        span * (last ? 0.95 : short ? 0.87 : guitar ? 0.91 : 0.97);
+      events.push({
+        pitch,
+        time,
+        slot: i,
+        duration,
+        gain: touch * (guitar ? 0.55 : 0.48),
+        touch,
+        release: last ? 0.39 : short ? 0.078 : 0.115,
+      });
+      time += span;
+    });
   } else {
-    input
-      .split(' ')
-      .forEach((symbol, i) =>
-        harmony(
-          q.key,
-          symbol,
-          i,
-          beat * (l.mode === 'chord' ? 1.65 : 1.2),
-          q.wide,
-          q.upper
-        )
-      );
+    const symbols = input.split(' ');
+    symbols.forEach((s, i) => {
+      const final = i === symbols.length - 1;
+      const span = beat * (l.mode === 'chord' ? 1.85 : final ? 1.68 : 1.2);
+      const accent =
+        symbols.length === 1 ? 1 : final ? 0.81 : [0.96, 0.83, 1][i];
+      harmony(q.key, s, i, span, accent, final);
+    });
   }
   return events;
 }
 export const endTime = (events: Event[]) =>
-  Math.max(...events.map(e => e.time + e.duration + 0.105));
+  Math.max(...events.map(e => e.time + e.duration + (e.release ?? 0.105)));
