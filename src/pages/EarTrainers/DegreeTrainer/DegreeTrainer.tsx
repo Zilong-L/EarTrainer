@@ -147,11 +147,12 @@ const EarTrainer: React.FC = () => {
   }, [filteredNotes, rootNote, currentNote]);
 
   useEffect(() => {
+    let disposed = false;
     const midiMessageHandler = (message: MIDIMessageEvent) => {
       const [command, note, velocity] = message.data
         ? Array.from(message.data)
         : [0, 0, 0];
-      if (command === 144 && velocity > 0) {
+      if ((command & 0xf0) === 144 && velocity > 0) {
         const noteName = Frequency(note, 'midi').toNote(); // 获取当前音符名称
         setActiveNote(noteName);
       }
@@ -162,7 +163,8 @@ const EarTrainer: React.FC = () => {
         return;
       }
       if (midi == null) {
-        midi = await navigator.requestMIDIAccess();
+        midi = await navigator.requestMIDIAccess().catch(() => null);
+        if (disposed) return;
       }
       if (midi) {
         const inputs = midi.inputs.values();
@@ -176,6 +178,7 @@ const EarTrainer: React.FC = () => {
       }
     })();
     return () => {
+      disposed = true;
       if (midi) {
         const inputs = midi.inputs.values();
         for (

@@ -37,11 +37,12 @@ const MIDIInputHandler: React.FC<MIDIInputHandlerProps> = ({
   }, [activeNotes]);
 
   const midiMessageHandler = (message: any) => {
-    const [command, note, velocity] = message.data;
+    const [status, note, velocity] = message.data;
+    const command = status & 0xf0;
     const pianoSampler = getSamplerInstance().sampler;
 
     if (command === 176 && note === 64) {
-      sustainActive = velocity > 0;
+      sustainActive = velocity >= 64;
 
       if (!sustainActive) {
         sustainedNotesSet.forEach(n => {
@@ -75,31 +76,39 @@ const MIDIInputHandler: React.FC<MIDIInputHandlerProps> = ({
       }
     }
 
-    const activeNotesArray = Array.from(sustainedNotesSet).sort((a, b) => a - b);
-    const sustainedOnlyArray = activeNotesArray.filter(n => !pressingNotes.has(n));
+    const activeNotesArray = Array.from(sustainedNotesSet).sort(
+      (a, b) => a - b
+    );
+    const sustainedOnlyArray = activeNotesArray.filter(
+      n => !pressingNotes.has(n)
+    );
     setActiveNotes(activeNotesArray);
     setSustainedNotes(sustainedOnlyArray);
   };
 
   useEffect(() => {
     let inputs: any[] = [];
+    let disposed = false;
     const setupMIDI = async () => {
       if ((navigator as any).requestMIDIAccess == null) {
         console.warn(t('midi.noAccess'));
         return;
       }
       const midi = await (navigator as any).requestMIDIAccess();
-      console.log(t('midi.loaded'));
+      if (disposed) return;
       inputs = Array.from(midi.inputs.values());
       for (const input of inputs) {
         input.onmidimessage = (message: any) => midiMessageHandler(message);
       }
     };
 
-    setupMIDI();
+    setupMIDI().catch(() => console.warn(t('midi.noAccess')));
 
     return () => {
-      // Unsubscribe message handlers when component unmounts
+      disposed = true;
+      sustainedNotesSet.forEach(note =>
+        getSamplerInstance().sampler.triggerRelease(Note.fromMidi(note))
+      );
       for (const input of inputs) {
         input.onmidimessage = null;
       }
