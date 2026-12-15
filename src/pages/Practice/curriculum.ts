@@ -1,6 +1,7 @@
 export type Mode = 'tone' | 'melody' | 'rhythm' | 'chord' | 'phrase';
 export type Text = [string, string];
 export interface Lesson {
+  id: string;
   mode: Mode;
   title: Text;
   prompt: Text;
@@ -9,6 +10,204 @@ export interface Lesson {
   minor?: boolean;
   bass?: boolean;
 }
+export interface DegreeMeta {
+  token: string;
+  semitones: number;
+  solfege: string;
+  accidental: boolean;
+  tip: Text;
+}
+export const degreeList: DegreeMeta[] = [
+  {
+    token: '1',
+    semitones: 0,
+    solfege: 'Do',
+    accidental: false,
+    tip: ['The tonic sounds settled.', '主音有稳定感。'],
+  },
+  {
+    token: '♭2',
+    semitones: 1,
+    solfege: 'Ra',
+    accidental: true,
+    tip: [
+      'Half step above home — pulls sharply down to 1.',
+      '半音高于主音，强烈下行到 1。',
+    ],
+  },
+  {
+    token: '2',
+    semitones: 2,
+    solfege: 'Re',
+    accidental: false,
+    tip: ['Try singing 2 down to 1.', '试唱 2 下行到 1。'],
+  },
+  {
+    token: '♭3',
+    semitones: 3,
+    solfege: 'Me',
+    accidental: true,
+    tip: [
+      'The minor third gives the key its darker color.',
+      '小三度带来暗淡柔和的色彩。',
+    ],
+  },
+  {
+    token: '3',
+    semitones: 4,
+    solfege: 'Mi',
+    accidental: false,
+    tip: ['The major third gives I its brightness.', '大三度带来明亮的色彩。'],
+  },
+  {
+    token: '4',
+    semitones: 5,
+    solfege: 'Fa',
+    accidental: false,
+    tip: ['Listen for 4 falling into 3.', '听 4 下行解决到三音。'],
+  },
+  {
+    token: '♯4',
+    semitones: 6,
+    solfege: 'Fi',
+    accidental: true,
+    tip: [
+      'Tritone tension — lifts a half step up to 5.',
+      '三全音张力，半音上行到 5。',
+    ],
+  },
+  {
+    token: '5',
+    semitones: 7,
+    solfege: 'Sol',
+    accidental: false,
+    tip: ['The fifth belongs to both I and V.', '5 是主与属和弦的共同音。'],
+  },
+  {
+    token: '♭6',
+    semitones: 8,
+    solfege: 'Le',
+    accidental: true,
+    tip: [
+      'Half step above 5 — leans heavily down to 5.',
+      '半音高于 5，强烈倾向落回 5。',
+    ],
+  },
+  {
+    token: '6',
+    semitones: 9,
+    solfege: 'La',
+    accidental: false,
+    tip: ['Sing 6 down one step to 5.', '试唱 6 下行到 5。'],
+  },
+  {
+    token: '♭7',
+    semitones: 10,
+    solfege: 'Te',
+    accidental: true,
+    tip: [
+      'Whole step below tonic — softer pull than 7.',
+      '比主音低全音，倾向比 7 更柔和。',
+    ],
+  },
+  {
+    token: '7',
+    semitones: 11,
+    solfege: 'Ti',
+    accidental: false,
+    tip: ['Sing 7 up a half step to 1.', '试唱 7 上行半音到 1。'],
+  },
+];
+export const degreeMap: Record<string, DegreeMeta> = Object.fromEntries(
+  degreeList.map(d => [d.token, d])
+);
+export function degreeSemitones(token: string): number {
+  return degreeMap[token]?.semitones ?? steps[+token - 1] ?? 0;
+}
+export function degreeSolfege(token: string): string {
+  return degreeMap[token]?.solfege ?? solfege[+token - 1] ?? '';
+}
+export interface ResolutionStep {
+  label: string;
+  semitones: number;
+}
+export function resolutionPath(token: string, minor = false): ResolutionStep[] {
+  const third: ResolutionStep = minor
+    ? { label: '♭3', semitones: 3 }
+    : { label: '3', semitones: 4 };
+  switch (token) {
+    case '1':
+      return [{ label: '1', semitones: 0 }];
+    case '♭2':
+      return [
+        { label: '♭2', semitones: 1 },
+        { label: '1', semitones: 0 },
+      ];
+    case '2':
+      return [
+        { label: '2', semitones: 2 },
+        { label: '1', semitones: 0 },
+      ];
+    case '♭3':
+      return [
+        { label: '♭3', semitones: 3 },
+        { label: '2', semitones: 2 },
+        { label: '1', semitones: 0 },
+      ];
+    case '3':
+      return [
+        { label: '3', semitones: 4 },
+        { label: '2', semitones: 2 },
+        { label: '1', semitones: 0 },
+      ];
+    case '4':
+      return [
+        { label: '4', semitones: 5 },
+        third,
+        { label: '2', semitones: 2 },
+        { label: '1', semitones: 0 },
+      ];
+    case '♯4':
+      return [
+        { label: '♯4', semitones: 6 },
+        { label: '5', semitones: 7 },
+        { label: '1', semitones: 12 },
+      ];
+    case '5':
+      return [
+        { label: '5', semitones: 7 },
+        { label: '1', semitones: 12 },
+      ];
+    case '♭6':
+      return [
+        { label: '♭6', semitones: 8 },
+        { label: '5', semitones: 7 },
+        { label: '1', semitones: 0 },
+      ];
+    case '6':
+      return [
+        { label: '6', semitones: 9 },
+        { label: '5', semitones: 7 },
+        { label: '1', semitones: 0 },
+      ];
+    case '♭7':
+      return [
+        { label: '♭7', semitones: 10 },
+        { label: '1', semitones: 12 },
+      ];
+    case '7':
+      return [
+        { label: '7', semitones: 11 },
+        { label: '1', semitones: 12 },
+      ];
+    default:
+      return [
+        { label: token, semitones: degreeSemitones(token) },
+        { label: '1', semitones: 0 },
+      ];
+  }
+}
+
 export const names: Record<Mode, Text> = {
   tone: ['Single tone', '单音'],
   melody: ['Melody', '旋律'],
@@ -17,8 +216,12 @@ export const names: Record<Mode, Text> = {
   phrase: ['Progressions', '和弦进行'],
 };
 const degree: Text = [
-  'Hear the cadence, then name the last note.',
-  '先听终止式，再辨认最后一个音的级数。',
+  'Hear ii – V – I, then name the note.',
+  '听 ii – V – I 定调后，辨认单音级数。',
+];
+const minorDegree: Text = [
+  'Hear ii° – V – i, then name the note.',
+  '听 ii° – V – i 定调后，辨认小调音级。',
 ];
 const echo: Text = [
   'Sing it back, then enter the notes in order.',
@@ -37,14 +240,21 @@ const phrase: Text = [
   '听完主和弦，辨认接下来的和弦进行。',
 ];
 const tones = ['1', '2', '3', '4', '5', '6', '7'];
+const minorTones = ['1', '2', '♭3', '4', '5', '♭6', '♭7'];
+const minorLeadingTones = ['1', '2', '♭3', '4', '5', '♭6', '♭7', '7'];
+const chromaticTones = degreeList.map(d => d.token);
+
 export const lessons: Lesson[] = [
   {
+    id: 'tone-home',
     mode: 'tone',
     title: ['Home notes', '主和弦音'],
     prompt: degree,
     pool: ['1', '3', '5'],
+    pads: ['1', '3', '5'],
   },
   {
+    id: 'melody-three',
     mode: 'melody',
     title: ['Three-note echoes', '三音回声'],
     prompt: echo,
@@ -52,6 +262,7 @@ export const lessons: Lesson[] = [
     pool: ['123', '321', '121', '232', '312', '213'],
   },
   {
+    id: 'rhythm-pulse',
     mode: 'rhythm',
     title: ['Pulse & rests', '节拍与休止'],
     prompt: beat,
@@ -65,24 +276,29 @@ export const lessons: Lesson[] = [
     ],
   },
   {
+    id: 'chord-primary',
     mode: 'chord',
     title: ['Primary triads', '正三和弦'],
     prompt: chord,
     pool: ['I', 'IV', 'V'],
   },
   {
+    id: 'phrase-leave',
     mode: 'phrase',
     title: ['Leave & return', '离开与回归'],
     prompt: phrase,
     pool: ['I V I', 'I IV I', 'I IV V'],
   },
   {
+    id: 'tone-steps',
     mode: 'tone',
     title: ['Steps & skips', '级进与跳进'],
     prompt: degree,
     pool: tones.slice(0, 5),
+    pads: tones.slice(0, 5),
   },
   {
+    id: 'melody-arcs',
     mode: 'melody',
     title: ['Arcs & skips', '起伏与跳进'],
     prompt: echo,
@@ -90,6 +306,7 @@ export const lessons: Lesson[] = [
     pool: ['1353', '5432', '1531', '2345', '3543', '4321'],
   },
   {
+    id: 'rhythm-eighths',
     mode: 'rhythm',
     title: ['Eighth notes', '八分音符'],
     prompt: beat,
@@ -103,12 +320,14 @@ export const lessons: Lesson[] = [
     ],
   },
   {
+    id: 'chord-minor',
     mode: 'chord',
     title: ['Minor neighbors', '调内小和弦'],
     prompt: chord,
     pool: ['ii', 'iii', 'vi'],
   },
   {
+    id: 'phrase-cadence',
     mode: 'phrase',
     title: ['Cadence paths', '终止走向'],
     pads: ['I', 'ii', 'IV', 'V', 'vi'],
@@ -119,12 +338,15 @@ export const lessons: Lesson[] = [
     pool: ['I ii V I', 'I IV V I', 'I ii V vi', 'I IV V vi'],
   },
   {
+    id: 'tone-major',
     mode: 'tone',
     title: ['Leading home', '导音与回归'],
     prompt: degree,
     pool: tones,
+    pads: tones,
   },
   {
+    id: 'melody-phrases',
     mode: 'melody',
     title: ['Short phrases', '短乐句'],
     prompt: echo,
@@ -132,6 +354,7 @@ export const lessons: Lesson[] = [
     pool: ['12351', '56543', '34532', '54321', '35653', '56765'],
   },
   {
+    id: 'rhythm-offbeats',
     mode: 'rhythm',
     title: ['Offbeats', '切分与后半拍'],
     prompt: beat,
@@ -145,6 +368,7 @@ export const lessons: Lesson[] = [
     ],
   },
   {
+    id: 'chord-bass',
     mode: 'chord',
     title: ['Hear the bass', '听辨低音'],
     prompt: ['Which note of I is lowest?', '主和弦的最低音是哪个音？'],
@@ -152,6 +376,7 @@ export const lessons: Lesson[] = [
     bass: true,
   },
   {
+    id: 'phrase-bass',
     mode: 'phrase',
     title: ['Bass lines', '低音线条'],
     pads: ['I', 'I⁶', 'IV', 'V', 'V⁶', 'vi'],
@@ -163,6 +388,7 @@ export const lessons: Lesson[] = [
     bass: true,
   },
   {
+    id: 'phrase-minor',
     mode: 'phrase',
     title: ['Minor endings', '小调终止'],
     pads: ['i', 'iv', 'V', 'VI'],
@@ -174,12 +400,14 @@ export const lessons: Lesson[] = [
     pool: ['i iv V i', 'i iv V VI', 'i VI V i', 'i VI V VI'],
   },
   {
+    id: 'chord-dominant',
     mode: 'chord',
     title: ['Dominant colors', '属和弦色彩'],
     prompt: chord,
     pool: ['V', 'V7', 'Vsus4', 'V9'],
   },
   {
+    id: 'phrase-suspension',
     mode: 'phrase',
     title: ['Suspension & release', '挂留与解决'],
     pads: ['I', 'IV', 'Vsus4', 'V', 'V7'],
@@ -190,6 +418,7 @@ export const lessons: Lesson[] = [
     pool: ['I Vsus4 V I', 'I Vsus4 V7 I', 'I IV V7 I', 'I IV V I'],
   },
   {
+    id: 'phrase-turnaround',
     mode: 'phrase',
     title: ['Turnarounds', '回转进行'],
     pads: ['ii7', 'V7', 'V9', 'I', 'Imaj7'],
@@ -199,15 +428,49 @@ export const lessons: Lesson[] = [
     ],
     pool: ['ii7 V7 Imaj7', 'ii7 V9 Imaj7', 'ii7 V7 I', 'ii7 V9 I'],
   },
+  {
+    id: 'tone-minor',
+    mode: 'tone',
+    title: ['Minor colors', '小调音级'],
+    prompt: minorDegree,
+    minor: true,
+    pool: minorTones,
+    pads: minorTones,
+  },
+  {
+    id: 'tone-minor-leading',
+    mode: 'tone',
+    title: ['Minor & leading 7', '小调与导音'],
+    prompt: minorDegree,
+    minor: true,
+    pool: minorLeadingTones,
+    pads: minorLeadingTones,
+  },
+  {
+    id: 'tone-chromatic',
+    mode: 'tone',
+    title: ['All 12 degrees', '十二半音级'],
+    prompt: degree,
+    pool: chromaticTones,
+    pads: chromaticTones,
+  },
 ];
+
 export const keys: Record<string, number> = {
   C: 48,
+  'C♯': 49,
+  'D♭': 49,
   D: 50,
-  F: 53,
-  G: 43,
-  A: 45,
-  B: 47,
+  'E♭': 51,
   E: 52,
+  F: 53,
+  'F♯': 54,
+  G: 43,
+  'G♯': 44,
+  'A♭': 44,
+  A: 45,
+  'B♭': 46,
+  B: 47,
 };
 export const steps = [0, 2, 4, 5, 7, 9, 11];
 export const solfege = ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Ti'];
@@ -220,6 +483,11 @@ const functions: Record<string, [number, number[], Text]> = {
     ['tonic triad · fifth in bass', '主三和弦 · 五音在低音'],
   ],
   ii: [2, [0, 3, 7], ['often prepares V', '常为属和弦作准备']],
+  'ii°': [
+    2,
+    [0, 3, 6],
+    ['minor supertonic · pulls to V', '小调二级减三和弦 · 推向属和弦'],
+  ],
   iii: [4, [0, 3, 7], ['shares two tones with I', '与主和弦有两个共同音']],
   IV: [5, [0, 4, 7], ['subdominant · moves away', '下属和弦 · 离开主和弦']],
   V: [7, [0, 4, 7], ['dominant · pulls home', '属和弦 · 倾向回归']],
@@ -246,17 +514,8 @@ const functions: Record<string, [number, number[], Text]> = {
   ],
   Imaj7: [0, [0, 4, 7, 11], ['tonic with a major seventh', '主和弦加大七度']],
 };
-const noteTips: Text[] = [
-  ['The tonic sounds settled.', '主音有稳定感。'],
-  ['Try singing 2 down to 1.', '试唱 2 下行到 1。'],
-  ['The major third gives I its brightness.', '大三度带来明亮的色彩。'],
-  ['Listen for 4 falling to 3.', '听 4 下行到 3。'],
-  ['The fifth belongs to both I and V.', '5 是主与属和弦的共同音。'],
-  ['Sing 6 down one step to 5.', '试唱 6 下行到 5。'],
-  ['Sing 7 up a half step to 1.', '试唱 7 上行半音到 1。'],
-];
 export function explain(l: Lesson, answer: string, lang: number) {
-  if (l.mode === 'tone') return noteTips[+answer - 1][lang];
+  if (l.mode === 'tone') return degreeMap[answer]?.tip[lang] ?? '';
   if (l.mode === 'melody')
     return answer
       .split('')
@@ -325,6 +584,7 @@ export function voice(
   let base = keys[key] + offset;
   // Use the same register window across roots. Inversions keep the specified bass.
   while (base + shape[0] > 55) base -= 12;
+  while (base + shape[0] < 40) base += 12;
   if (upper) base += 12;
   const notes = shape.map(n => n + base);
   if (wide && notes.length === 3) notes[1] += 12;
@@ -356,19 +616,63 @@ export interface Question {
   wide: boolean;
   review: boolean;
 }
-export const majorKeys = ['C', 'G', 'D', 'F'] as const;
-export const minorKeys = ['A', 'E', 'B', 'D'] as const;
+export const majorKeys = [
+  'C',
+  'G',
+  'D',
+  'A',
+  'E',
+  'B',
+  'F♯',
+  'D♭',
+  'A♭',
+  'E♭',
+  'B♭',
+  'F',
+] as const;
+export const minorKeys = [
+  'A',
+  'E',
+  'B',
+  'F♯',
+  'C♯',
+  'G♯',
+  'E♭',
+  'B♭',
+  'F',
+  'C',
+  'G',
+  'D',
+] as const;
+export function lessonScope(l: Lesson): string {
+  return l.mode === 'tone' ? (l.minor ? 'tone-minor' : 'tone') : l.mode;
+}
 export function deck(
   l: Lesson,
   seed: number,
-  key: string = l.minor ? 'A' : 'C'
+  key: string = l.minor ? 'A' : 'C',
+  options?: {
+    weakWeights?: Record<string, number>;
+    focusPool?: string[];
+  }
 ) {
-  const options: readonly string[] = l.minor ? minorKeys : majorKeys;
-  if (!options.includes(key)) throw new RangeError('Unsupported practice key');
+  const allowed: readonly string[] = l.minor ? minorKeys : majorKeys;
+  if (!allowed.includes(key)) throw new RangeError('Unsupported practice key');
   const random = seeded(seed);
+  const activePool =
+    options?.focusPool && options.focusPool.length > 0
+      ? options.focusPool.filter(item => l.pool.includes(item))
+      : l.pool;
+  const pool = activePool.length > 0 ? activePool : l.pool;
   let bag: string[] = [],
     count = 0;
   const weak = new Set<string>();
+  const weights = options?.weakWeights;
+  if (weights) {
+    for (const item of pool) {
+      if ((weights[item] ?? 0) > 0) weak.add(item);
+    }
+  }
   return {
     mark(answer: string, correct: boolean, assisted: boolean) {
       if (!correct) weak.add(answer);
@@ -377,9 +681,19 @@ export function deck(
     next(): Question {
       // A review never displaces an item in the coverage bag.
       const review = ++count % 6 === 0 && weak.size > 0;
-      if (!bag.length) bag = shuffle([...l.pool, ...l.pool], random);
-      const answer = review ? shuffle([...weak], random)[0] : bag.pop()!;
-      if (review) weak.delete(answer);
+      if (!bag.length) bag = shuffle([...pool, ...pool], random);
+      let answer: string;
+      if (review) {
+        const candidates: string[] = [];
+        for (const item of weak) {
+          const copies = Math.max(1, weights?.[item] ?? 1);
+          for (let c = 0; c < copies; c++) candidates.push(item);
+        }
+        answer = shuffle(candidates, random)[0];
+        weak.delete(answer);
+      } else {
+        answer = bag.pop()!;
+      }
       const choices =
         l.pads ?? (l.mode === 'rhythm' ? [] : shuffle(l.pool, random));
       return {
@@ -397,13 +711,21 @@ export function deck(
   };
 }
 export function grade(l: Lesson, q: Question, value: string) {
-  const tokens = (s: string) => (l.mode === 'phrase' ? s.split(' ') : [...s]);
+  const tokens = (s: string) =>
+    l.mode === 'phrase'
+      ? s.split(' ')
+      : l.mode === 'tone'
+        ? s
+          ? [s]
+          : []
+        : [...s];
   const actual = tokens(value);
   const differences = tokens(q.answer).flatMap((n, i) =>
     actual[i] === n ? [] : [i]
   );
   return {
     correct: q.answer === value,
-    differences: l.pads || l.mode === 'rhythm' ? differences : [],
+    differences:
+      (l.pads && l.mode !== 'tone') || l.mode === 'rhythm' ? differences : [],
   };
 }

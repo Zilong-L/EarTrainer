@@ -19,12 +19,17 @@ import {
 } from '@heroicons/react/24/solid';
 import {
   deck,
+  degreeMap,
+  degreeSolfege,
   explain,
   grade,
+  keys,
+  lessonScope,
   lessons,
   majorKeys,
   minorKeys,
   names,
+  resolutionPath,
   rhythmCounts,
   solfege,
   type Mode,
@@ -32,7 +37,8 @@ import {
 } from './curriculum';
 import { score, type Part, type Sound } from './score';
 import { Timeline, type TimelineHandle } from './Timeline';
-import { Player } from './player';
+import { Player, type DroneMode } from './player';
+import { practiceStats, type AttemptOutcome } from './stats';
 import SongStudio from './SongStudio';
 import './practice.css';
 
@@ -49,8 +55,45 @@ const idle = -2,
   failed = -4;
 const seed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 const silent = '00000000';
-const initial = { hits: 0, tries: 0, helped: 0, helpedHits: 0 };
+const initialSession = { hits: 0, tries: 0, helped: 0, helpedHits: 0 };
 type Panel = 'path' | 'settings' | 'guide';
+type CadenceFreq = 'every' | 'set' | 'manual';
+type KeyMode = 'fixed' | 'rotate';
+
+interface PracticePrefs {
+  cadence: CadenceFreq;
+  keyMode: KeyMode;
+  drone: DroneMode;
+  autoNext: boolean;
+  autoResolve: boolean;
+}
+
+const defaultPrefs: PracticePrefs = {
+  cadence: 'set',
+  keyMode: 'fixed',
+  drone: 'off',
+  autoNext: true,
+  autoResolve: true,
+};
+
+interface SetRun {
+  results: Array<boolean | null>;
+  xp: number;
+  responseTimes: number[];
+  misses: string[];
+}
+
+function emptySetRun(): SetRun {
+  return {
+    results: [null, null, null, null, null, null],
+    xp: 0,
+    responseTimes: [],
+    misses: [],
+  };
+}
+
+const CHROMATIC_ACCIDENTALS = ['♭2', '♭3', null, '♯4', '♭6', '♭7'] as const;
+const CHROMATIC_NATURALS = ['1', '2', '3', '4', '5', '6', '7'] as const;
 
 export default function Practice() {
   const [language, setLanguage] = useLocalStorage('language', 'en');
@@ -63,23 +106,49 @@ export default function Practice() {
     style: 'block',
     pace: 1,
   });
+  const [prefs, setPrefs] = useLocalStorage<PracticePrefs>(
+    'practice.prefs.v1',
+    defaultPrefs
+  );
   const [songs, setSongs] = useState(true);
   const [index, setIndex] = useState(0);
-  const [stats, setStats] = useState(initial);
+  const [stats, setStats] = useState(initialSession);
+  const [statsTick, setStatsTick] = useState(0);
   const [number, setNumber] = useState(1);
+  const [focusPool, setFocusPool] = useState<string[] | undefined>(undefined);
+  const [setRun, setSetRun] = useState<SetRun>(emptySetRun);
+  const [lastOutcome, setLastOutcome] = useState<AttemptOutcome | null>(null);
+  const [auditionToken, setAuditionToken] = useState<string | null>(null);
+
   const lesson = lessons[index];
   const mode = lesson.mode;
+  const tone = mode === 'tone';
   const rhythm = mode === 'rhythm';
   const melody = mode === 'melody';
   const build = mode === 'phrase' && !!lesson.pads;
   const multi = rhythm || melody || build;
+  const scope = lessonScope(lesson);
+
   const [started, setStarted] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [player] = useState(() => new Player());
   const [keyIndex, setKeyIndex] = useState(0);
-  const [once, setOnce] = useState(false);
   const timeline = useRef<TimelineHandle>(null);
-  const [generator, setGenerator] = useState(() => deck(lesson, seed()));
+  const targetOnsetRef = useRef<number>(0);
+  const autoTimerRef = useRef<number | null>(null);
+
+  const makeDeck = (
+    l: (typeof lessons)[number],
+    kIndex: number,
+    focus?: string[]
+  ) => {
+    const keyList = l.minor ? minorKeys : majorKeys;
+    const key = keyList[kIndex % keyList.length];
+    const weakWeights = practiceStats.getWeakWeights(lessonScope(l), l.pool);
+    return deck(l, seed(), key, { weakWeights, focusPool: focus });
+  };
+
+  const [generator, setGenerator] = useState(() => makeDeck(lesson, 0));
   const [q, setQ] = useState(() => generator.next());
   const [slot, setSlot] = useState(idle);
   const [part, setPart] = useState<Part>('full');
@@ -91,48 +160,83 @@ export default function Practice() {
   const [submitted, setSubmitted] = useState(false);
   const [panel, setPanel] = useState<Panel>('path');
   const sheet = useRef<HTMLDialogElement>(null);
+
   const playing = slot >= -1 || slot === loading;
   const result = grade(lesson, q, input);
-  const complete = number % 6 === 0;
+  const setPos = (number - 1) % 6;
+  const complete = setPos === 5;
   const playable =
     !submitted && ((heard && !playing) || (part === 'full' && slot >= 0));
+  const persisted = practiceStats.snapshot();
+  // Read statsTick so React re-renders mastery bars and streak on updates.
+  void statsTick;
+
+  function clearAutoTimer() {
+    if (autoTimerRef.current !== null) {
+      window.clearTimeout(autoTimerRef.current);
+      autoTimerRef.current = null;
+    }
+  }
+
   function takeOver() {
+    clearAutoTimer();
     if (!playing) return;
     stop();
     setHeard(true);
   }
+
   useEffect(() => {
     const pause = () => {
       if (document.hidden) {
+        clearAutoTimer();
         timeline.current?.draw(-1);
         player.stop();
+        player.stopDrone();
         setSlot(idle);
       }
     };
     document.addEventListener('visibilitychange', pause);
     return () => {
+      clearAutoTimer();
       player.close();
       document.removeEventListener('visibilitychange', pause);
     };
   }, [player]);
+
   useEffect(() => {
     document.documentElement.lang = language;
     void i18n.changeLanguage(language);
   }, [language, i18n]);
+
+  // Keep drone synchronized with active key, mode, and tab/screen state.
+  useEffect(() => {
+    if (songs || rhythm || prefs.drone === 'off') {
+      player.stopDrone();
+      return;
+    }
+    const rootMidi = keys[q.key];
+    if (typeof rootMidi === 'number') {
+      void player.setDrone(prefs.drone, rootMidi);
+    }
+  }, [songs, rhythm, prefs.drone, q.key, player]);
+
   function stop() {
+    clearAutoTimer();
     timeline.current?.draw(-1);
     player.stop();
     setSlot(idle);
   }
+
   function open(p: Panel) {
     if (p === 'guide' && !submitted) setHelp(true);
     stop();
     setPanel(p);
     sheet.current?.showModal();
   }
-  function reset(next: Question) {
+
+  function reset(nextQ: Question) {
     stop();
-    setQ(next);
+    setQ(nextQ);
     setInput('');
     setHelp(false);
     setFollow(false);
@@ -140,65 +244,165 @@ export default function Practice() {
     setHeard(false);
     setSynth(false);
     setStarted(false);
+    setLastOutcome(null);
+    setAuditionToken(null);
+    targetOnsetRef.current = 0;
   }
-  function choose(i: number, signature = keyIndex) {
+
+  function choose(
+    i: number,
+    signature = keyIndex,
+    nextFocus: string[] | undefined = undefined,
+    autoPlay = false
+  ) {
     sheet.current?.close();
-    if (i === index && keyIndex === signature) return;
-    setKeyIndex(signature);
-    const options = lessons[i].minor ? minorKeys : majorKeys;
-    const next = deck(lessons[i], seed(), options[signature]);
+    const sameFocus =
+      JSON.stringify(nextFocus ?? null) === JSON.stringify(focusPool ?? null);
+    if (i === index && keyIndex === signature && sameFocus && !autoPlay) return;
+    const clampedSig = signature % majorKeys.length;
+    setKeyIndex(clampedSig);
+    setFocusPool(nextFocus);
+    const targetLesson = lessons[i];
+    const nextGen = makeDeck(targetLesson, clampedSig, nextFocus);
+    const firstQ = nextGen.next();
     setIndex(i);
     setNumber(1);
-    setGenerator(next);
-    reset(next.next());
+    setSetRun(emptySetRun());
+    setGenerator(nextGen);
+    reset(firstQ);
+    if (autoPlay) {
+      play('full', firstQ.answer, firstQ, false, targetLesson, 1);
+    }
   }
-  function performancePart(kind: Part, n: number): Part {
-    return once && n > 1 && !rhythm && kind === 'full' ? 'answer' : kind;
+
+  function performancePart(kind: Part, n: number, l = lesson): Part {
+    if (l.mode === 'rhythm' || kind !== 'full') return kind;
+    if (prefs.cadence === 'manual') return 'answer';
+    if (prefs.cadence === 'set' && (n - 1) % 6 !== 0) return 'answer';
+    return kind;
   }
+
   function play(
     kind: Part = 'full',
     answer = q.answer,
     question = q,
-    compare = false
+    compare = false,
+    activeLesson = lesson,
+    questionNumber = question === q ? number : number + 1
   ) {
-    if (question === q && !submitted && (started || kind === 'key'))
+    clearAutoTimer();
+    const isFresh = question !== q;
+    const needsKeyRefresh =
+      kind === 'key' && !started && prefs.cadence !== 'every';
+    if (!isFresh && !submitted && started && kind !== 'answer') {
       setHelp(true);
+    } else if (!isFresh && !submitted && kind === 'key' && !needsKeyRefresh) {
+      setHelp(true);
+    }
     timeline.current?.draw(-1);
     setComparing(compare);
     setSlot(loading);
     setPart(kind);
+    if (!compare) setAuditionToken(null);
+
+    const effectivePart = performancePart(kind, questionNumber, activeLesson);
+    const events = score(activeLesson, question, sound, effectivePart, answer);
+
     void player.play(
-      score(
-        lesson,
-        question,
-        sound,
-        performancePart(kind, question === q ? number : number + 1),
-        answer
-      ),
+      events,
       sound.instrument,
       (s, fallback) => {
         if (s === failed) timeline.current?.draw(-1);
         setSlot(s);
         setSynth(fallback);
+        if (s >= 0 && kind === 'full' && targetOnsetRef.current === 0) {
+          targetOnsetRef.current = performance.now();
+        }
         if (s >= -1 && kind === 'full') setStarted(true);
         if (s === idle && kind === 'full') setHeard(true);
       },
       elapsed => timeline.current?.draw(elapsed)
     );
   }
-  function next() {
+
+  function nextQuestion(overrideFocus?: string[] | null) {
+    clearAutoTimer();
+    const startingNewSet = complete;
+    const nextFocus =
+      overrideFocus === undefined ? focusPool : (overrideFocus ?? undefined);
+    let nextKeyIdx = keyIndex;
+    if (startingNewSet && prefs.keyMode === 'rotate' && !rhythm) {
+      nextKeyIdx = (keyIndex + 1) % majorKeys.length;
+    }
+
+    if (
+      startingNewSet &&
+      (nextKeyIdx !== keyIndex || overrideFocus !== undefined)
+    ) {
+      const nextGen = makeDeck(lesson, nextKeyIdx, nextFocus);
+      const nextQ = nextGen.next();
+      setKeyIndex(nextKeyIdx);
+      setFocusPool(nextFocus);
+      setGenerator(nextGen);
+      setSetRun(emptySetRun());
+      setNumber(1);
+      reset(nextQ);
+      play('full', nextQ.answer, nextQ, false, lesson, 1);
+      return;
+    }
+
     const question = generator.next();
+    const nextNum = startingNewSet ? 1 : number + 1;
+    if (startingNewSet) setSetRun(emptySetRun());
     reset(question);
-    setNumber(number + 1);
-    play('full', question.answer, question);
+    setNumber(nextNum);
+    play('full', question.answer, question, false, lesson, nextNum);
   }
+
   function check(value: string) {
     if (!playable) return;
     takeOver();
     setSubmitted(true);
     setInput(value);
+
     const { correct } = grade(lesson, q, value);
+    const responseMs =
+      targetOnsetRef.current > 0
+        ? Math.round(performance.now() - targetOnsetRef.current)
+        : 0;
+
     generator.mark(q.answer, correct, help);
+
+    const outcome = practiceStats.recordAttempt({
+      lessonId: lesson.id,
+      scope,
+      expected: q.answer,
+      guessed: value,
+      correct,
+      assisted: help,
+      responseMs,
+    });
+    if (complete) practiceStats.recordSetComplete(lesson.id);
+
+    setLastOutcome(outcome);
+    setStatsTick(n => n + 1);
+    setSetRun(prev => {
+      const nextResults = prev.results.slice();
+      nextResults[setPos] = correct;
+      return {
+        results: nextResults,
+        xp: prev.xp + outcome.xpDelta,
+        responseTimes:
+          correct && responseMs > 0
+            ? [...prev.responseTimes, responseMs]
+            : prev.responseTimes,
+        misses: correct
+          ? prev.misses
+          : prev.misses.includes(q.answer)
+            ? prev.misses
+            : [...prev.misses, q.answer],
+      };
+    });
     setStats(s =>
       help
         ? {
@@ -208,7 +412,28 @@ export default function Practice() {
           }
         : { ...s, tries: s.tries + 1, hits: s.hits + Number(correct) }
     );
+
+    if (tone && !correct && prefs.autoResolve) {
+      play('compare', value, q, true);
+    } else if (tone && correct && prefs.autoNext && !complete) {
+      autoTimerRef.current = window.setTimeout(() => {
+        autoTimerRef.current = null;
+        nextQuestion();
+      }, 650);
+    }
   }
+
+  function auditionDegree(token: string) {
+    setAuditionToken(token);
+    play('answer', token, q, true);
+  }
+
+  function cycleDrone() {
+    const order: DroneMode[] = ['off', 'root', 'fifth'];
+    const nextDrone = order[(order.indexOf(prefs.drone) + 1) % order.length];
+    setPrefs({ ...prefs, drone: nextDrone });
+  }
+
   const pattern = input || silent;
   const entered = build ? (input ? input.split(' ') : []) : [...input];
   const join = build ? ' ' : '';
@@ -216,31 +441,62 @@ export default function Practice() {
   const label = (value: string) =>
     rhythm
       ? rhythmCounts(value)
-      : melody
-        ? [...value].join(' · ')
-        : value.split(' ').join(' – ');
+      : tone
+        ? value
+        : melody
+          ? [...value].join(' · ')
+          : value.split(' ').join(' – ');
+
   const current = playing ? part : 'full';
+  const playbackAnswer =
+    playing && comparing
+      ? (auditionToken ?? input)
+      : part === 'compare'
+        ? input
+        : q.answer;
   const notes = score(
     lesson,
     q,
     sound,
     performancePart(current, number),
-    playing && comparing ? input : q.answer
+    playbackAnswer
   );
-  const shownAnswer = playing && comparing ? input : q.answer;
-  const syllable =
-    slot >= 0 &&
-    playing &&
-    (follow || submitted) &&
-    !rhythm &&
-    part !== 'contrast'
-      ? melody || mode === 'tone'
-        ? shownAnswer[slot] + ' · ' + solfege[+shownAnswer[slot] - 1]
-        : shownAnswer.split(' ')[slot]
-      : '';
+
+  const resolveSteps = tone ? resolutionPath(q.answer, !!lesson.minor) : [];
+  const compareSequence =
+    tone && input && input !== q.answer
+      ? [input, ...resolveSteps.map(s => s.label)]
+      : resolveSteps.map(s => s.label);
+
+  const syllable = (() => {
+    if (slot < 0 || !playing || rhythm || part === 'contrast') return '';
+    if (tone) {
+      if (part === 'resolve') {
+        const tok = resolveSteps[slot]?.label;
+        return tok ? `${tok} · ${degreeSolfege(tok)}` : '';
+      }
+      if (part === 'compare') {
+        const tok = compareSequence[slot];
+        return tok ? `${tok} · ${degreeSolfege(tok)}` : '';
+      }
+      if (follow || submitted) {
+        const tok = playbackAnswer;
+        return tok ? `${tok} · ${degreeSolfege(tok)}` : '';
+      }
+      return '';
+    }
+    if (!follow && !submitted) return '';
+    if (melody) {
+      const ch = playbackAnswer[slot];
+      return ch ? `${ch} · ${solfege[+ch - 1]}` : '';
+    }
+    return playbackAnswer.split(' ')[slot] ?? '';
+  })();
+
   const title = rhythm
     ? '4 / 4'
     : q.key + ' ' + (lesson.minor ? t('minor', '小调') : t('major', '大调'));
+  const shortKey = rhythm ? '4/4' : q.key + (lesson.minor ? 'm' : '');
   const status =
     slot === failed
       ? t('Interrupted · tap play to retry', '播放中断 · 请重试')
@@ -259,36 +515,40 @@ export default function Practice() {
             : heard
               ? t('Your turn', '请作答')
               : t('Ready', '准备');
-  const hint =
-    once && number > 1 && !rhythm
+
+  const hint = rhythm
+    ? t(
+        'Low clicks keep time. Tap a square for each high sound. & is halfway between beats.',
+        '低音标记节拍。点亮高音所在的格子，& 表示后半拍。'
+      )
+    : melody
       ? t(
-          'The key stays fixed. Sing the tonic first, then listen to the entire question. Tap Hear key to check your reference.',
-          '调性保持固定。先唱主音，再听完整题目。可点“听调性”确认。'
+          'Hum the line, then tap each degree. Only the order and pitches count.',
+          '先哼唱，再按音级。只评音高顺序，不评节奏。'
         )
-      : rhythm
+      : mode === 'phrase'
         ? t(
-            'Low clicks keep time. Tap a square for each high sound. & is halfway between beats.',
-            '低音标记节拍。点亮高音所在的格子，& 表示后半拍。'
+            'The first chord sets the key. Ignore it when choosing the pattern. Follow the bass.',
+            '第一个和弦定调，不计入答案。跟随低音线。'
           )
-        : melody
+        : lesson.minor
           ? t(
-              'Hum the line, then tap each degree. Only the order and pitches count.',
-              '先哼唱，再按音级。只评音高顺序，不评节奏。'
+              'Hear ii° – V – i establish minor home, then listen for the target degree.',
+              '听 ii° – V – i 确立小调调性，再辨认目标音级。'
             )
-          : mode === 'phrase'
-            ? t(
-                'The first chord sets the key. Ignore it when choosing the pattern. Follow the bass.',
-                '第一个和弦定调，不计入答案。跟随低音线。'
-              )
-            : t(
-                'Hear I – V – I establish home. Sing the tonic through the gap, then listen for the target.',
-                '听 I – V – I 确立调性。间隙时唱出主音，再听题目。'
-              );
+          : t(
+              'Hear ii – V – I establish home, then listen for the target degree.',
+              '听 ii – V – I 确立调性，再辨认目标音级。'
+            );
+
   const count = rhythm
     ? 8
-    : melody
-      ? q.answer.length
-      : q.answer.split(' ').length;
+    : tone
+      ? 1
+      : melody
+        ? q.answer.length
+        : q.answer.split(' ').length;
+
   const navLabels = [
     t('Tone', '单音'),
     t('Melody', '旋律'),
@@ -297,6 +557,73 @@ export default function Practice() {
     t('Phrase', '进行'),
   ];
   const level = lessons.slice(0, index + 1).filter(x => x.mode === mode).length;
+  const nextSameModeIndex = lessons.findIndex(
+    (l, i) => i > index && l.mode === mode
+  );
+  const weakInLesson = practiceStats.getWeakTargets(scope, lesson.pool, 4);
+  const setHits = setRun.results.filter(v => v === true).length;
+  const avgSetMs = setRun.responseTimes.length
+    ? Math.round(
+        setRun.responseTimes.reduce((a, b) => a + b, 0) /
+          setRun.responseTimes.length
+      )
+    : 0;
+
+  const isChromaticPiano = tone && lesson.id === 'tone-chromatic';
+  const padColumns = rhythm
+    ? 4
+    : tone
+      ? q.choices.length <= 5
+        ? q.choices.length
+        : q.choices.length === 7
+          ? 7
+          : 4
+      : mode === 'phrase' && !build
+        ? q.choices.length === 3
+          ? 1
+          : 2
+        : q.choices.length > 4
+          ? 4
+          : q.choices.length;
+
+  function renderTonePad(n: string) {
+    const mastery = practiceStats.getMastery(scope, n);
+    const meta = degreeMap[n];
+    const isAuditioning = submitted && playing && auditionToken === n;
+    const isTarget = submitted && n === q.answer;
+    const isMiss = submitted && n === input && !result.correct;
+    const cls = [
+      meta?.accidental ? 'accidental' : '',
+      isTarget ? 'correct' : isMiss ? 'miss' : '',
+      isAuditioning ? 'audition' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return (
+      <button
+        key={n}
+        disabled={!playable && !submitted}
+        className={cls}
+        onClick={() => {
+          if (submitted) {
+            auditionDegree(n);
+          } else {
+            takeOver();
+            check(n);
+          }
+        }}
+      >
+        <span>{n}</span>
+        <small>{degreeSolfege(n)}</small>
+        <i
+          className="mastery-bar"
+          aria-hidden="true"
+          style={{ ['--m' as string]: `${mastery}%` }}
+        />
+      </button>
+    );
+  }
+
   return (
     <main className="studio" lang={language}>
       {songs ? (
@@ -336,6 +663,7 @@ export default function Practice() {
                 className="song-return"
                 onClick={() => {
                   stop();
+                  player.stopDrone();
                   setSongs(true);
                 }}
               >
@@ -381,9 +709,44 @@ export default function Practice() {
             <button className="level" onClick={() => open('path')}>
               <b>{level}</b>
               {lesson.title[lang]}
+              {focusPool ? (
+                <em className="focus-tag">{t('Weak', '弱项')}</em>
+              ) : null}
               <ChevronDownIcon />
             </button>
-            <span>{((number - 1) % 6) + 1} / 6</span>
+            <div className="line-meta">
+              {!rhythm && (
+                <button
+                  className="chip key-chip"
+                  onClick={() => open('settings')}
+                  aria-label={title}
+                >
+                  {shortKey}
+                  {prefs.keyMode === 'rotate' ? ' ↻' : ''}
+                </button>
+              )}
+              {persisted.currentStreak >= 2 && (
+                <span className="streak-pill" aria-label="Streak">
+                  🔥 {persisted.currentStreak}
+                </span>
+              )}
+              <div className="set-dots" aria-label={`${setPos + 1} / 6`}>
+                {setRun.results.map((r, i) => (
+                  <span
+                    key={i}
+                    className={
+                      r === true
+                        ? 'hit'
+                        : r === false
+                          ? 'miss'
+                          : i === setPos
+                            ? 'now'
+                            : ''
+                    }
+                  />
+                ))}
+              </div>
+            </div>
           </div>
           <section className="resonance">
             <div
@@ -405,51 +768,173 @@ export default function Practice() {
               events={notes}
               revealed={submitted || follow}
             />
-            <p className="prompt" aria-live={playing ? 'off' : 'polite'}>
+            <div className="prompt" aria-live={playing ? 'off' : 'polite'}>
               {syllable ? (
                 <b className="syllable">{syllable}</b>
               ) : submitted ? (
-                <>
-                  {t('Heard', '原句')} <b>{label(q.answer)}</b>
-                  <br />
-                  {result.correct ? (
-                    <span aria-hidden="true">✓</span>
-                  ) : (
-                    <>
-                      {t('Yours', '作答')} <b>{label(input)}</b>
-                    </>
+                <div className="feedback-stack">
+                  <div className="feedback-main">
+                    {tone ? (
+                      <>
+                        <b>
+                          {q.answer} · {degreeSolfege(q.answer)}
+                        </b>
+                        {result.correct ? (
+                          <span className="xp-badge">
+                            ✓ +{lastOutcome?.xpDelta ?? 0}
+                            {lastOutcome?.fastEar ? ' ⚡' : ''}
+                          </span>
+                        ) : (
+                          <>
+                            <span className="miss-sep">≠</span>
+                            <span className="yours-val">
+                              {input} · {degreeSolfege(input)}
+                            </span>
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        {t('Heard', '原句')} <b>{label(q.answer)}</b>
+                        <br />
+                        {result.correct ? (
+                          <span aria-hidden="true">✓</span>
+                        ) : (
+                          <>
+                            {t('Yours', '作答')} <b>{label(input)}</b>
+                          </>
+                        )}
+                      </>
+                    )}
+                  </div>
+                  {tone && !result.correct && (
+                    <div className="feedback-sub">
+                      <span className="resolve-trail">
+                        {resolveSteps.map(s => s.label).join(' → ')}
+                      </span>
+                      {lastOutcome?.topConfusion &&
+                        lastOutcome.topConfusion.count >= 2 && (
+                          <span className="confusion-pill">
+                            {q.answer} ↔ {lastOutcome.topConfusion.guessed} ×
+                            {lastOutcome.topConfusion.count}
+                          </span>
+                        )}
+                    </div>
                   )}
-                </>
+                  {complete && (
+                    <div className="set-summary">
+                      <span>
+                        {setHits}/6 · +{setRun.xp} XP
+                        {avgSetMs > 0
+                          ? ` · ${(avgSetMs / 1000).toFixed(1)}s`
+                          : ''}
+                      </span>
+                    </div>
+                  )}
+                </div>
               ) : null}
-            </p>
+            </div>
           </section>
           <div className="console-area">
             <div className="actions">
-              <button
-                className="primary"
-                onClick={() => (playing ? stop() : play())}
-              >
-                {playing ? (
-                  <StopIcon />
-                ) : heard ? (
-                  <ArrowPathIcon />
-                ) : (
-                  <PlayIcon />
-                )}
-                {playing
-                  ? t('Stop', '停止')
-                  : heard
-                    ? t('Replay', '重听')
-                    : t('Play', '播放')}
-              </button>
-              {submitted ? (
-                <button onClick={() => open('guide')}>
-                  {t('Listen closer', '听辨解析')}
-                </button>
+              {submitted && tone ? (
+                <>
+                  <button
+                    className={
+                      playing && part === 'answer' && !comparing
+                        ? 'active-chip'
+                        : ''
+                    }
+                    onClick={() => play('answer', q.answer, q, false)}
+                  >
+                    {t('Target', '原音')}
+                  </button>
+                  {!result.correct && (
+                    <button
+                      className={
+                        playing && part === 'answer' && auditionToken === input
+                          ? 'active-chip'
+                          : ''
+                      }
+                      onClick={() => auditionDegree(input)}
+                    >
+                      {t('Yours', '你的')}
+                    </button>
+                  )}
+                  <button
+                    className={
+                      playing && part === 'resolve' ? 'active-chip' : ''
+                    }
+                    onClick={() => play('resolve', q.answer, q, false)}
+                  >
+                    {resolveSteps.length > 1
+                      ? `${q.answer}→1`
+                      : t('Resolve', '解决')}
+                  </button>
+                  <button
+                    className={prefs.drone !== 'off' ? 'drone-on' : ''}
+                    onClick={cycleDrone}
+                    aria-pressed={prefs.drone !== 'off'}
+                  >
+                    {prefs.drone === 'off'
+                      ? t('Drone', '持续音')
+                      : prefs.drone === 'root'
+                        ? '1'
+                        : '1+5'}
+                  </button>
+                </>
               ) : (
-                <button disabled={playing} onClick={() => play('key')}>
-                  {rhythm ? t('Count in', '预备拍') : t('Hear key', '听调性')}
-                </button>
+                <>
+                  <button
+                    className="primary"
+                    onClick={() => (playing ? stop() : play())}
+                  >
+                    {playing ? (
+                      <StopIcon />
+                    ) : heard ? (
+                      <ArrowPathIcon />
+                    ) : (
+                      <PlayIcon />
+                    )}
+                    {playing
+                      ? t('Stop', '停止')
+                      : heard
+                        ? t('Replay', '重听')
+                        : t('Play', '播放')}
+                  </button>
+                  {submitted ? (
+                    <button onClick={() => open('guide')}>
+                      {t('Listen closer', '听辨解析')}
+                    </button>
+                  ) : (
+                    <>
+                      <button disabled={playing} onClick={() => play('key')}>
+                        {rhythm
+                          ? t('Count in', '预备拍')
+                          : lesson.minor
+                            ? 'ii°–V–i'
+                            : 'ii–V–I'}
+                      </button>
+                      {tone && (
+                        <button
+                          className={
+                            prefs.drone !== 'off'
+                              ? 'drone-btn drone-on'
+                              : 'drone-btn'
+                          }
+                          onClick={cycleDrone}
+                          aria-pressed={prefs.drone !== 'off'}
+                        >
+                          {prefs.drone === 'off'
+                            ? t('Drone', '持续音')
+                            : prefs.drone === 'root'
+                              ? '1'
+                              : '1+5'}
+                        </button>
+                      )}
+                    </>
+                  )}
+                </>
               )}
             </div>
             {(build || melody) && (
@@ -466,101 +951,142 @@ export default function Practice() {
                 ))}
               </div>
             )}
-            <div
-              className={'pads ' + mode}
-              style={{
-                gridTemplateColumns:
-                  'repeat(' +
-                  (rhythm
-                    ? 4
-                    : mode === 'phrase' && !build
-                      ? q.choices.length === 3
-                        ? 1
-                        : 2
-                      : q.choices.length > 4
-                        ? 4
-                        : q.choices.length) +
-                  ',1fr)',
-              }}
-            >
-              {rhythm
-                ? Array.from({ length: 8 }, (_, i) => (
-                    <button
-                      key={i}
-                      aria-label={
-                        t('Beat ', '拍 ') +
-                        (Math.floor(i / 2) + 1) +
-                        (i % 2 ? t(' and', ' 后半拍') : '')
-                      }
-                      disabled={!playable}
-                      aria-pressed={pattern[i] === '1'}
-                      className={
-                        submitted && result.differences.includes(i)
-                          ? 'miss'
-                          : ''
-                      }
-                      onClick={() =>
-                        setInput(
-                          pattern.slice(0, i) +
-                            (pattern[i] === '1' ? '0' : '1') +
-                            pattern.slice(i + 1)
-                        )
-                      }
-                    >
-                      {i % 2 ? '&' : i / 2 + 1}
-                      <small>{pattern[i] === '1' ? '●' : '○'}</small>
-                    </button>
-                  ))
-                : q.choices.map(n => (
-                    <button
-                      key={n}
-                      disabled={
-                        !playable ||
-                        ((melody || build) && entered.length >= count)
-                      }
-                      className={
-                        !multi && submitted
-                          ? n === q.answer
-                            ? 'correct'
-                            : n === input
-                              ? 'miss'
+            {isChromaticPiano ? (
+              <div className="chromatic-pads">
+                <div className="pads tone chromatic-top">
+                  {CHROMATIC_ACCIDENTALS.map((tok, i) =>
+                    tok ? (
+                      renderTonePad(tok)
+                    ) : (
+                      <span
+                        key={'gap-' + i}
+                        className="pad-gap"
+                        aria-hidden="true"
+                      />
+                    )
+                  )}
+                </div>
+                <div className="pads tone chromatic-bottom">
+                  {CHROMATIC_NATURALS.map(tok => renderTonePad(tok))}
+                </div>
+              </div>
+            ) : (
+              <div
+                className={
+                  'pads ' +
+                  mode +
+                  (tone && q.choices.length === 7 ? ' seven' : '')
+                }
+                style={{
+                  gridTemplateColumns: 'repeat(' + padColumns + ',1fr)',
+                }}
+              >
+                {rhythm
+                  ? Array.from({ length: 8 }, (_, i) => (
+                      <button
+                        key={i}
+                        aria-label={
+                          t('Beat ', '拍 ') +
+                          (Math.floor(i / 2) + 1) +
+                          (i % 2 ? t(' and', ' 后半拍') : '')
+                        }
+                        disabled={!playable}
+                        aria-pressed={pattern[i] === '1'}
+                        className={
+                          submitted && result.differences.includes(i)
+                            ? 'miss'
+                            : ''
+                        }
+                        onClick={() =>
+                          setInput(
+                            pattern.slice(0, i) +
+                              (pattern[i] === '1' ? '0' : '1') +
+                              pattern.slice(i + 1)
+                          )
+                        }
+                      >
+                        {i % 2 ? '&' : i / 2 + 1}
+                        <small>{pattern[i] === '1' ? '●' : '○'}</small>
+                      </button>
+                    ))
+                  : tone
+                    ? q.choices.map(n => renderTonePad(n))
+                    : q.choices.map(n => (
+                        <button
+                          key={n}
+                          disabled={
+                            !playable ||
+                            ((melody || build) && entered.length >= count)
+                          }
+                          className={
+                            !multi && submitted
+                              ? n === q.answer
+                                ? 'correct'
+                                : n === input
+                                  ? 'miss'
+                                  : ''
                               : ''
-                          : ''
-                      }
-                      onClick={() => {
-                        takeOver();
-                        if (melody || build)
-                          setInput([...entered, n].join(join));
-                        else check(n);
-                      }}
-                    >
-                      {label(n)}
-                      {(mode === 'tone' || melody) && (
-                        <small>{solfege[+n - 1]}</small>
-                      )}
-                      {lesson.bass && mode === 'chord' && (
-                        <small>
-                          {n === 'I'
-                            ? t('Root', '根音')
-                            : n === 'I⁶'
-                              ? t('Third', '三音')
-                              : t('Fifth', '五音')}
-                        </small>
-                      )}
-                    </button>
-                  ))}
-            </div>
+                          }
+                          onClick={() => {
+                            takeOver();
+                            if (melody || build)
+                              setInput([...entered, n].join(join));
+                            else check(n);
+                          }}
+                        >
+                          {label(n)}
+                          {melody && <small>{solfege[+n - 1]}</small>}
+                          {lesson.bass && mode === 'chord' && (
+                            <small>
+                              {n === 'I'
+                                ? t('Root', '根音')
+                                : n === 'I⁶'
+                                  ? t('Third', '三音')
+                                  : t('Fifth', '五音')}
+                            </small>
+                          )}
+                        </button>
+                      ))}
+              </div>
+            )}
             <div className={submitted || multi ? 'bottom' : 'bottom empty'}>
               {submitted ? (
                 <>
-                  {complete && index < lessons.length - 1 && (
-                    <button onClick={() => choose(index + 1)}>
-                      {t('Next lesson', '下一课')}
+                  {complete && focusPool && (
+                    <button onClick={() => nextQuestion(null)}>
+                      {t('Full scale', '全部音级')}
                     </button>
                   )}
-                  <button className="primary" onClick={next}>
+                  {complete &&
+                    tone &&
+                    !focusPool &&
+                    weakInLesson.length >= 2 && (
+                      <button onClick={() => nextQuestion(weakInLesson)}>
+                        {t('Drill weak', '专攻弱项')}
+                      </button>
+                    )}
+                  {complete &&
+                    (tone
+                      ? nextSameModeIndex !== -1 && setHits >= 4
+                      : index < lessons.length - 1) && (
+                      <button
+                        onClick={() =>
+                          choose(
+                            tone ? nextSameModeIndex : index + 1,
+                            keyIndex,
+                            undefined,
+                            true
+                          )
+                        }
+                      >
+                        {t('Next level', '下一级')}
+                      </button>
+                    )}
+                  <button className="primary" onClick={() => nextQuestion()}>
                     {complete
-                      ? t('Keep practicing', '继续练习')
+                      ? prefs.keyMode === 'rotate' && !rhythm
+                        ? t('Next key', '换调继续')
+                        : t('Next set', '下一组')
                       : t('Next', '下一题')}
                     <ArrowRightIcon />
                   </button>
@@ -617,29 +1143,37 @@ export default function Practice() {
         </header>
         {panel === 'path' ? (
           <>
-            {lessons.map((l, i) => (
-              <button
-                key={i}
-                className="lesson"
-                aria-pressed={i === index}
-                onClick={() => choose(i)}
-              >
-                <small>
-                  {String(i + 1).padStart(2, '0')} · {names[l.mode][lang]}
-                </small>
-                {l.title[lang]}
-              </button>
-            ))}
+            {lessons.map((l, i) => {
+              const lStat = practiceStats.getLessonStat(l.id);
+              const acc =
+                lStat.tries > 0
+                  ? Math.round((lStat.hits / lStat.tries) * 100)
+                  : null;
+              return (
+                <button
+                  key={l.id}
+                  className="lesson"
+                  aria-pressed={i === index}
+                  onClick={() => choose(i)}
+                >
+                  <small>
+                    {String(i + 1).padStart(2, '0')} · {names[l.mode][lang]}
+                    {acc !== null ? ` · ${acc}%` : ''}
+                  </small>
+                  {l.title[lang]}
+                </button>
+              );
+            })}
           </>
         ) : panel === 'settings' ? (
           <>
             <footer>
-              {t('First listen', '首次听辨')} {stats.hits}/{stats.tries}{' '}
-              <span>·</span> {t('Assisted', '辅助')} {stats.helpedHits}/
-              {stats.helped}
+              {persisted.totalXp} XP <span>·</span> {t('Best', '最高连击')}{' '}
+              {persisted.bestStreak} <span>·</span> {t('Session', '本次')}{' '}
+              {stats.hits}/{stats.tries}
             </footer>
             <label>
-              {t('Fixed key', '固定调性')}
+              {t('Key', '调性')}
               <select
                 value={keyIndex}
                 onChange={e => choose(index, Number(e.target.value))}
@@ -654,18 +1188,79 @@ export default function Practice() {
               </select>
             </label>
             <label>
-              {t('Key reference', '定调提示')}
+              {t('Key rotation', '调性切换')}
               <select
-                value={once ? 'once' : 'always'}
-                onChange={e => setOnce(e.target.value === 'once')}
+                value={prefs.keyMode}
+                onChange={e =>
+                  setPrefs({
+                    ...prefs,
+                    keyMode: e.target.value as KeyMode,
+                  })
+                }
               >
-                <option value="always">
-                  {t('Every question', '每题播放')}
-                </option>
-                <option value="once">
-                  {t('First question only', '仅第一题')}
+                <option value="fixed">{t('Fixed key', '固定调性')}</option>
+                <option value="rotate">
+                  {t('New key every 6', '每组自动换调')}
                 </option>
               </select>
+            </label>
+            <label>
+              {t('Cadence (ii–V–I)', '定调进行 (ii–V–I)')}
+              <select
+                value={prefs.cadence}
+                onChange={e =>
+                  setPrefs({
+                    ...prefs,
+                    cadence: e.target.value as CadenceFreq,
+                  })
+                }
+              >
+                <option value="set">
+                  {t('Start of each set', '每组开头')}
+                </option>
+                <option value="every">{t('Every question', '每题播放')}</option>
+                <option value="manual">
+                  {t('On demand only', '仅手动点击')}
+                </option>
+              </select>
+            </label>
+            <label>
+              {t('Tonic drone', '主音持续音')}
+              <select
+                value={prefs.drone}
+                onChange={e =>
+                  setPrefs({
+                    ...prefs,
+                    drone: e.target.value as DroneMode,
+                  })
+                }
+              >
+                <option value="off">{t('Off', '关闭')}</option>
+                <option value="root">{t('Tonic (1)', '单主音 (1)')}</option>
+                <option value="fifth">
+                  {t('Open fifth (1+5)', '五度 (1+5)')}
+                </option>
+              </select>
+            </label>
+            <label>
+              {t('Auto-next on hit', '答对自动下一题')}
+              <input
+                type="checkbox"
+                checked={prefs.autoNext}
+                onChange={e =>
+                  setPrefs({ ...prefs, autoNext: e.target.checked })
+                }
+              />
+            </label>
+            <label>
+              {t('Auto-resolve on miss', '答错自动播放解决')}
+              <input
+                type="checkbox"
+                checked={prefs.autoResolve}
+                onChange={e =>
+                  setPrefs({ ...prefs, autoResolve: e.target.checked })
+                }
+              />
             </label>
             <label>
               {t('Instrument', '乐器')}
@@ -733,6 +1328,15 @@ export default function Practice() {
             <button onClick={() => setDark(!dark)}>
               {dark ? t('Light theme', '浅色') : t('Dark theme', '深色')}
             </button>
+            <button
+              onClick={() => {
+                practiceStats.reset();
+                setStats(initialSession);
+                setStatsTick(n => n + 1);
+              }}
+            >
+              {t('Reset progress', '重置进度')}
+            </button>
             <h3>{t('Classic practice', '经典练习')}</h3>
             <Link to="/chord-trainer">
               {t('MIDI · Free & diatonic', 'MIDI · 自由与调内和弦')}
@@ -749,12 +1353,6 @@ export default function Practice() {
           <>
             <p>{lesson.prompt[lang]}</p>
             <p>{hint}</p>
-            <p>
-              {t(
-                'The line follows playback. After checking, higher marks show higher notes. The key stays fixed until you change it in Settings.',
-                '竖线跟随演奏。核对后，音越高，位置越高。调性可在设置里手动更换。'
-              )}
-            </p>
             {submitted ? (
               <>
                 <h3>{label(q.answer)}</h3>
@@ -806,27 +1404,6 @@ export default function Practice() {
               </>
             ) : (
               <>
-                <p>
-                  {t(
-                    'Try six questions. Hints and replays count separately. Scores last for this visit. Tap the lesson name to change level.',
-                    '每组六题。重听和提示单独计分。本次练习期间保留分数。点击课名可切换级别。'
-                  )}
-                </p>
-                {rhythm ? (
-                  <p>
-                    {t(
-                      'Clap along, then fill the grid from left to right across both rows. Only the pattern is checked.',
-                      '先跟着拍手，再从左到右逐行输入。只核对节奏型。'
-                    )}
-                  </p>
-                ) : (
-                  <p>
-                    {t(
-                      'Listen for relationships, not octave or instrument. A ⁶ means third in the bass, ⁶₄ means fifth.',
-                      '听音之间的关系，不必分辨八度或乐器。⁶ 表示三音在低音，⁶₄ 表示五音在低音。'
-                    )}
-                  </p>
-                )}
                 <button
                   className="follow"
                   onClick={() => {
@@ -850,7 +1427,9 @@ export default function Practice() {
                 >
                   {rhythm
                     ? t('Count in', '预备拍')
-                    : t('Hear key · assisted', '听调性 · 辅助')}
+                    : lesson.minor
+                      ? 'ii°–V–i'
+                      : 'ii–V–I'}
                 </button>
               </>
             )}

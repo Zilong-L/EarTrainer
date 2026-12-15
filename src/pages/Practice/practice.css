@@ -1227,7 +1227,7 @@
   font-size: 13px;
   margin: 16px auto;
 }
-.studio .song dialog input[type='checkbox'] {
+.studio dialog input[type='checkbox'] {
   appearance: none;
   position: relative;
   flex: none;
@@ -1237,10 +1237,10 @@
   background: var(--arc);
   transition: background-color 0.15s;
 }
-.studio .song dialog input[type='checkbox']:checked {
+.studio dialog input[type='checkbox']:checked {
   background: var(--teal);
 }
-.studio .song dialog input[type='checkbox']:after {
+.studio dialog input[type='checkbox']:after {
   content: '';
   position: absolute;
   left: 3px;
@@ -1252,7 +1252,7 @@
   box-shadow: 0 1px 4px #142a3033;
   transition: transform 0.18s;
 }
-.studio .song dialog input[type='checkbox']:checked:after {
+.studio dialog input[type='checkbox']:checked:after {
   transform: translateX(20px);
 }
 @media (max-width: 540px) {
@@ -1489,4 +1489,212 @@
   .studio .pads button:enabled:active {
     transform: none;
   }
+}
+
+/* Tonal note sprint upgrades */
+.studio .line-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.studio .key-chip {
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--wash);
+  color: var(--teal);
+  border: 1px solid var(--line);
+}
+.studio .streak-pill {
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--teal);
+  font-variant-numeric: tabular-nums;
+}
+.studio .focus-tag {
+  font-style: normal;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--wash);
+  color: var(--teal);
+}
+.studio .set-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.studio .set-dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--line);
+  transition:
+    transform 160ms,
+    background-color 160ms;
+}
+.studio .set-dots span.now {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--teal);
+  transform: scale(1.2);
+}
+.studio .set-dots span.hit {
+  background: var(--teal);
+}
+.studio .set-dots span.miss {
+  background: var(--red);
+}
+
+.studio .feedback-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.studio .feedback-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 17px;
+}
+.studio .xp-badge {
+  font-size: 13px;
+  font-weight: 750;
+  color: var(--teal);
+  background: var(--wash);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.studio .miss-sep {
+  color: var(--red);
+  font-weight: 700;
+}
+.studio .yours-val {
+  color: var(--red);
+  font-weight: 650;
+}
+.studio .feedback-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--quiet);
+}
+.studio .resolve-trail {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.studio .confusion-pill {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--red);
+  background: var(--tile);
+  border: 1px solid var(--red);
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+.studio .set-summary {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--teal);
+  background: var(--wash);
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+.studio .actions .drone-btn {
+  flex: 0.72;
+  font-size: 13px;
+}
+.studio .actions .drone-on,
+.studio .actions .active-chip {
+  background: var(--wash);
+  color: var(--teal);
+  border-color: var(--teal);
+}
+
+.studio .instrument .pads.tone button {
+  position: relative;
+  overflow: hidden;
+  padding-bottom: 6px;
+}
+.studio .instrument .pads.tone.seven {
+  gap: 5px;
+}
+.studio .instrument .pads.tone.seven button {
+  min-height: 64px;
+  font-size: 18px;
+  padding: 0 1px 6px;
+}
+.studio .instrument .pads.tone.seven button small {
+  font-size: 11px;
+}
+.studio .instrument .pads.tone button .mastery-bar {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 4px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.studio .instrument .pads.tone button .mastery-bar::after {
+  content: '';
+  display: block;
+  height: 100%;
+  width: var(--m, 0%);
+  background: var(--teal);
+  border-radius: 2px;
+  transition: width 260ms ease-out;
+}
+.studio .instrument .pads.tone button.accidental {
+  background: linear-gradient(#1b3436, #112527);
+  color: #f4f7f5;
+  border-color: #2f5154;
+}
+.light .studio .instrument .pads.tone button.accidental {
+  background: linear-gradient(#263f42, #182d30);
+  color: #f7f8f6;
+  border-color: #16282b;
+}
+.studio .instrument .pads.tone button.accidental small {
+  color: #b4cbc3;
+}
+.studio .instrument .pads.tone button.audition {
+  border-color: var(--teal);
+  box-shadow:
+    0 0 0 2px var(--teal),
+    0 4px 0 var(--edge);
+}
+
+.studio .chromatic-pads {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.studio .chromatic-top {
+  grid-template-columns: 1fr 1fr 0.45fr 1fr 1fr 1fr;
+  padding: 0 6%;
+  gap: 5px;
+}
+.studio .chromatic-bottom {
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+.studio .chromatic-pads button {
+  min-height: 54px;
+  font-size: 16px;
+  padding: 0 1px 6px;
+}
+.studio .chromatic-pads button small {
+  font-size: 10px;
+}
+.studio .pad-gap {
+  display: block;
 }

@@ -1,4 +1,12 @@
-import { keys, steps, voice, type Lesson, type Question } from './curriculum';
+import {
+  degreeSemitones,
+  keys,
+  resolutionPath,
+  steps,
+  voice,
+  type Lesson,
+  type Question,
+} from './curriculum';
 import { guitarShape, pianoShape } from './voicing';
 export type Style = 'block' | 'broken' | 'brush' | 'sweep';
 export type Instrument = 'piano' | 'guitar-acoustic';
@@ -18,7 +26,20 @@ export interface Event {
   release?: number;
   touch?: number;
 }
-export type Part = 'full' | 'key' | 'answer' | 'contrast';
+export type Part =
+  | 'full'
+  | 'key'
+  | 'answer'
+  | 'contrast'
+  | 'resolve'
+  | 'compare';
+
+export function toneBase(key: string, upper: boolean): number {
+  let base = keys[key];
+  if (base < 45) base += 12;
+  return base + (upper ? 12 : 0);
+}
+
 export function score(
   l: Lesson,
   q: Question,
@@ -33,6 +54,25 @@ export function score(
   let previous: number[] = [];
   function hit(pitch: number, slot: number, gain: number) {
     events.push({ pitch, slot, time, gain, duration: 0.096, click: true });
+  }
+  function pushTone(
+    pitch: number,
+    slot: number,
+    span: number,
+    touch: number,
+    final: boolean
+  ) {
+    const duration = span * (final ? 0.95 : guitar ? 0.89 : 0.94);
+    events.push({
+      pitch,
+      time,
+      slot,
+      duration,
+      gain: touch * (guitar ? 0.55 : 0.48),
+      touch,
+      release: final ? 0.39 : 0.11,
+    });
+    time += span;
   }
   function harmony(
     key: string,
@@ -119,6 +159,37 @@ export function score(
     }
     return events;
   }
+  if (l.mode === 'tone' && (part === 'resolve' || part === 'compare')) {
+    const base = toneBase(q.key, q.upper);
+    let slotIndex = 0;
+    if (part === 'compare' && input && input !== q.answer) {
+      pushTone(
+        base + degreeSemitones(input),
+        slotIndex++,
+        beat * 0.78,
+        0.82,
+        false
+      );
+      time += beat * 0.24;
+    }
+    const targetToken = part === 'resolve' ? input : q.answer;
+    const path = resolutionPath(targetToken, !!l.minor);
+    path.forEach((step, idx) => {
+      const isFirst = idx === 0;
+      const isLast = idx === path.length - 1;
+      const span =
+        path.length === 1
+          ? beat * 1.4
+          : isLast
+            ? beat * 1.15
+            : isFirst
+              ? beat * 0.8
+              : beat * 0.48;
+      const touch = isFirst ? 1 : isLast ? 0.9 : 0.82;
+      pushTone(base + step.semitones, slotIndex++, span, touch, isLast);
+    });
+    return events;
+  }
   if (l.mode === 'rhythm') {
     if (part !== 'answer')
       for (let i = 0; i < 4; i++) {
@@ -141,8 +212,9 @@ export function score(
       harmony(q.key, tonic, -1, beat * 1.23, 0.81, true);
       time += beat * 0.42;
     } else {
-      // Pickup, dominant, arrival. Leave air before the learner's line.
-      harmony(q.key, tonic, -1, beat * 0.72, 0.77);
+      // ii – V – I (or ii° – V – i in minor). Leave air before the learner's line.
+      const pre = l.minor ? 'ii°' : 'ii';
+      harmony(q.key, pre, -1, beat * 0.72, 0.77);
       harmony(q.key, 'V', -1, beat * 0.72, 0.89);
       harmony(q.key, tonic, -1, beat * 1.02, 0.69, true);
       time += beat * 0.46;
@@ -151,8 +223,14 @@ export function score(
   if (part === 'key') return events;
   previous = [];
   if (l.mode === 'tone' || l.mode === 'melody') {
-    const base = keys[q.key] + (q.upper ? 12 : 0);
-    const pitches = [...input].map(n => base + steps[+n - 1]);
+    const base =
+      l.mode === 'tone'
+        ? toneBase(q.key, q.upper)
+        : keys[q.key] + (q.upper ? 12 : 0);
+    const pitches =
+      l.mode === 'tone'
+        ? [base + degreeSemitones(input)]
+        : [...input].map(n => base + steps[+n - 1]);
     const length = pitches.length;
     pitches.forEach((pitch, i) => {
       const last = i === length - 1;

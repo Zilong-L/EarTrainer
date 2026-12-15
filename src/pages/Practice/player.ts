@@ -1,4 +1,5 @@
 import { endTime, type Event, type Instrument } from './score';
+export type DroneMode = 'off' | 'root' | 'fifth';
 const samples: Record<number, string> = {
   40: 'E2',
   45: 'A2',
@@ -86,6 +87,9 @@ export class Player {
   private cache = new Map<string, Promise<AudioBuffer>>();
   private sources: AudioScheduledSourceNode[] = [];
   private bus?: GainNode;
+  private droneBus?: GainNode;
+  private droneNodes: OscillatorNode[] = [];
+  private droneKey = '';
   private frame = 0;
   private id = 0;
   private load(ctx: AudioContext, instrument: Instrument, pitch: number) {
@@ -124,8 +128,82 @@ export class Player {
       this.bus = undefined;
     }
   }
+  stopDrone() {
+    this.droneKey = '';
+    if (this.context && this.droneBus) {
+      const now = this.context.currentTime;
+      const oldBus = this.droneBus;
+      const oldNodes = this.droneNodes;
+      oldBus.gain.cancelScheduledValues(now);
+      oldBus.gain.setTargetAtTime(0, now, 0.05);
+      for (const osc of oldNodes) {
+        try {
+          osc.stop(now + 0.25);
+        } catch {
+          // Already stopped.
+        }
+      }
+      this.droneNodes = [];
+      this.droneBus = undefined;
+    }
+  }
+  async setDrone(mode: DroneMode, rootMidi: number) {
+    if (mode === 'off') {
+      this.stopDrone();
+      return;
+    }
+    let pitch = rootMidi;
+    while (pitch > 50) pitch -= 12;
+    while (pitch < 38) pitch += 12;
+    const signature = `${mode}:${pitch}`;
+    if (this.droneKey === signature && this.droneBus) return;
+    this.stopDrone();
+    this.droneKey = signature;
+    try {
+      const ctx = (this.context ??= new AudioContext());
+      if (ctx.state !== 'running') await ctx.resume();
+      if (this.droneKey !== signature || ctx.state !== 'running') return;
+      const bus = ctx.createGain();
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 460;
+      filter.Q.value = -2;
+      const now = ctx.currentTime;
+      bus.gain.setValueAtTime(0.0001, now);
+      bus.gain.linearRampToValueAtTime(0.075, now + 0.32);
+      filter.connect(bus).connect(ctx.destination);
+
+      const midiToHz = (m: number) => 440 * 2 ** ((m - 69) / 12);
+      const voices: Array<[number, OscillatorType, number, number]> = [
+        [pitch, 'sine', 0, 0.55],
+        [pitch, 'triangle', 3.5, 0.26],
+        [pitch + 12, 'sine', -3, 0.14],
+      ];
+      if (mode === 'fifth') {
+        voices.push([pitch + 7, 'sine', 2, 0.24]);
+        voices.push([pitch + 7, 'triangle', -2.5, 0.1]);
+      }
+      const nodes: OscillatorNode[] = [];
+      for (const [m, type, detune, gainVal] of voices) {
+        const osc = ctx.createOscillator();
+        osc.type = type;
+        osc.frequency.value = midiToHz(m);
+        osc.detune.value = detune;
+        const g = ctx.createGain();
+        g.gain.value = gainVal;
+        osc.connect(g).connect(filter);
+        osc.start(now);
+        nodes.push(osc);
+      }
+      this.droneBus = bus;
+      this.droneNodes = nodes;
+    } catch {
+      this.droneKey = '';
+    }
+  }
   close() {
     this.stop();
+    this.stopDrone();
     if (this.context) {
       this.context.onstatechange = null;
       void this.context.close();

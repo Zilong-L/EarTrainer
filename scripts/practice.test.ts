@@ -35,7 +35,11 @@ test('repeatable complete coverage, valid response vocabulary and no fixed slot/
       positions.add(q.upper ? 'upper' : 'lower');
       if (l.pads) {
         const tokens =
-          l.mode === 'phrase' ? q.answer.split(' ') : [...q.answer];
+          l.mode === 'phrase'
+            ? q.answer.split(' ')
+            : l.mode === 'tone'
+              ? [q.answer]
+              : [...q.answer];
         tokens.forEach(t => assert(q.choices.includes(t)));
       } else if (l.mode !== 'rhythm') {
         assert.equal(q.choices.filter(x => x === q.answer).length, 1);
@@ -417,4 +421,135 @@ test('tap intervals at chosen tempo, swing, bad data and take replay', () => {
       assert.equal(groove(taps, tune.beats, style), null);
       assert.equal(groove(taps.slice(0, 2), [0, 2], style), null);
     }
+});
+
+import {
+  degreeSemitones,
+  resolutionPath,
+} from '../src/pages/Practice/curriculum';
+import { toneBase } from '../src/pages/Practice/score';
+import { StatsIndex } from '../src/pages/Practice/stats';
+
+test('tone lessons keep fixed musical pad order, ii-V-I cadence, 12 keys, and resolution/compare cues', () => {
+  const toneLessons = lessons.filter(l => l.mode === 'tone');
+  assert.equal(toneLessons.length, 6);
+  assert.equal(majorKeys.length, 12);
+  assert.equal(minorKeys.length, 12);
+
+  for (const l of toneLessons) {
+    assert(l.pads && l.pads.length === l.pool.length);
+    const d = deck(l, 77);
+    for (let i = 0; i < 12; i++) {
+      const q = d.next();
+      assert.deepEqual(q.choices, l.pads);
+    }
+  }
+
+  // Verify ii - V - I in major and ii° - V - i in minor cadences.
+  const majorLesson = lessons.find(l => l.id === 'tone-major')!;
+  const minorLesson = lessons.find(l => l.id === 'tone-minor')!;
+  const majQ = { ...deck(majorLesson, 1, 'C').next(), answer: '4', upper: false };
+  const majCadence = score(majorLesson, majQ, piano, 'key');
+  const firstChordPcs = [
+    ...new Set(majCadence.filter(e => e.time < 0.2).map(e => e.pitch % 12)),
+  ].sort((a, b) => a - b);
+  assert.deepEqual(firstChordPcs, [2, 5, 9]); // D minor (ii in C)
+
+  const minQ = { ...deck(minorLesson, 1, 'A').next(), answer: '4', upper: false };
+  const minCadence = score(minorLesson, minQ, piano, 'key');
+  const minFirstPcs = [
+    ...new Set(minCadence.filter(e => e.time < 0.2).map(e => e.pitch % 12)),
+  ].sort((a, b) => a - b);
+  assert.deepEqual(minFirstPcs, [2, 5, 11]); // B dim (ii° in A minor)
+
+  // Verify resolution & compare paths differ correctly between major and minor.
+  assert.deepEqual(
+    resolutionPath('4', false).map(s => s.label),
+    ['4', '3', '2', '1']
+  );
+  assert.deepEqual(
+    resolutionPath('4', true).map(s => s.label),
+    ['4', '♭3', '2', '1']
+  );
+  const resolved = score(majorLesson, majQ, piano, 'resolve', '4');
+  assert.deepEqual(
+    resolved.map(e => e.pitch - toneBase('C', false)),
+    [5, 4, 2, 0]
+  );
+  const compared = score(majorLesson, majQ, piano, 'compare', '6');
+  assert.deepEqual(
+    compared.map(e => e.pitch - toneBase('C', false)),
+    [9, 5, 4, 2, 0]
+  );
+
+  // Verify normalized register across all 12 keys stays clear and in sample bounds.
+  for (const key of majorKeys) {
+    for (const upper of [false, true]) {
+      const base = toneBase(key, upper);
+      for (const deg of ['1', '♭2', '♯4', '7']) {
+        const pitch = base + degreeSemitones(deg);
+        assert(pitch >= 45 && pitch <= 79, `pitch ${pitch} out of range for ${key}`);
+      }
+    }
+  }
+});
+
+test('StatsIndex maintains O(1) mastery, confusion matrix, weak ranking and XP streaks', () => {
+  const idx = new StatsIndex(undefined, false);
+  const t0 = Date.UTC(2026, 5, 1, 12, 0, 0);
+
+  // Two misses on degree 4 guessed as 6.
+  idx.recordAttempt({
+    lessonId: 'tone-major',
+    scope: 'tone',
+    expected: '4',
+    guessed: '6',
+    correct: false,
+    assisted: false,
+    responseMs: 2100,
+    now: t0,
+  });
+  const miss2 = idx.recordAttempt({
+    lessonId: 'tone-major',
+    scope: 'tone',
+    expected: '4',
+    guessed: '6',
+    correct: false,
+    assisted: false,
+    responseMs: 1900,
+    now: t0 + 1000,
+  });
+  assert.deepEqual(miss2.topConfusion, { guessed: '6', count: 2 });
+  assert.equal(idx.getMastery('tone', '4'), 0);
+
+  // Fast unassisted hits on degree 1 build streak + mastery.
+  let lastXp = 0;
+  for (let i = 0; i < 4; i++) {
+    const out = idx.recordAttempt({
+      lessonId: 'tone-major',
+      scope: 'tone',
+      expected: '1',
+      guessed: '1',
+      correct: true,
+      assisted: false,
+      responseMs: 1100,
+      now: t0 + 2000 + i * 1000,
+    });
+    assert(out.fastEar);
+    lastXp = out.xpDelta;
+  }
+  assert(lastXp >= 20);
+  assert.equal(idx.getMastery('tone', '1'), 100);
+  assert.equal(idx.snapshot().currentStreak, 4);
+  assert.deepEqual(idx.getWeakTargets('tone', ['1', '4', '5']), ['4']);
+
+  // Adaptive weights boost weak target in deck focusPool.
+  const weights = idx.getWeakWeights('tone', ['1', '4', '5']);
+  assert((weights['4'] ?? 0) > 0);
+  assert.equal(weights['1'], undefined);
+
+  const focused = deck(lessons[10], 5, 'C', { focusPool: ['4', '6'] });
+  for (let i = 0; i < 12; i++) {
+    assert(['4', '6'].includes(focused.next().answer));
+  }
 });
