@@ -7,7 +7,12 @@ import {
   ArrowRightIcon,
   XMarkIcon,
   ChevronDownIcon,
-  MusicalNoteIcon,
+  CheckIcon,
+  Squares2X2Icon,
+  SpeakerWaveIcon,
+  ArrowUturnLeftIcon,
+  SignalIcon,
+  HandRaisedIcon,
 } from '@heroicons/react/24/solid';
 import { majorKeys, solfege } from './curriculum';
 import { Player } from './player';
@@ -38,6 +43,34 @@ interface Props {
   setSound: (s: Sound) => void;
   keyIndex: number;
   setKeyIndex: (i: number) => void;
+}
+// Original line icons keep the five listening tasks legible on small screens.
+const paths = {
+  fill: 'M2 15h4m-2-2v4M10 7h4m-2-2v4M18 13h4m-2-2v4M6 13l3-3m6-1 2 2',
+  echo: 'M3 10v4m4-8v12m5-15v18m5-13v8m4-6v4',
+  tap: 'M5 13a7 7 0 1 1 14 0M2 13a10 10 0 1 1 20 0M9 17v-5a3 3 0 0 1 6 0v3l4 2-1 5H9l-4-5a2 2 0 0 1 3-2z',
+  bass: 'M3 9c0-6 12-8 12 0 0 6-6 10-11 12M3 9a2 2 0 1 0 4 0 2 2 0 1 0-4 0M20 8h.3M20 13h.3',
+  chords: 'M4 19h4m2-5h4m2-5h4M8 19V8m6 6V5m6 4V2',
+  piano: 'M2 5h20v14H2zM7 5v8m5-8v8m5-8v8M7 16v3m5-3v3m5-3v3',
+  guitar:
+    'M13 8c-1-1-4-1-5 1l-1 2c-7 1-6 10 0 10 4 0 5-3 6-4 3-1 5-3 3-6zm1 1 6-6 1 1-6 6M6 15l3 3M9 13a1.3 1.3 0 1 0 2.6 0 1.3 1.3 0 1 0-2.6 0',
+  gap: 'M2 10v4m4-7v10m12-10v10m4-7v4M12 4v2m0 4v4m0 4v2',
+  bars: 'M3 6v12m18-12v12M3 9h18M3 15h18',
+};
+function Glyph({ name }: { name: keyof typeof paths }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.85"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
 }
 const lengths = ['', '♪', '♩', '♩·', '♩♩'];
 const seeds = () => crypto.getRandomValues(new Uint32Array(1))[0];
@@ -89,6 +122,8 @@ export default function SongStudio({
   const [band, setBand] = useState(true);
   const [takeGenre, setTakeGenre] = useState<Genre>(genre);
   const [pulse, setPulse] = useState(-1);
+  const keybed = useRef<HTMLDivElement>(null);
+  const progress = useRef<HTMLDivElement>(null);
   const pulseRef = useRef(-1);
   const [takeTimed, setTakeTimed] = useState(true);
   const [timed, setTimed] = useState(true);
@@ -141,6 +176,7 @@ export default function SongStudio({
     run.current++;
     window.clearTimeout(cue.current);
     player.stop();
+    progress.current?.style.removeProperty('transform');
     keys.stop();
     setSlot(-1);
     setStage(graded ? 'review' : heard && !hands ? 'input' : 'ready');
@@ -209,6 +245,8 @@ export default function SongStudio({
       layer,
       kind === 'mine' ? entry : undefined
     );
+    const start = events.find(e => e.role === 'marker')?.time ?? 0;
+    const length = endTime(events) - start;
     setListen(kind);
     setStage('loading');
     void player.play(
@@ -240,6 +278,12 @@ export default function SongStudio({
           return;
         }
         setStage('wait');
+        // The silent response window is timed independently of this indicator.
+        if (kind !== 'show' && progress.current)
+          progress.current.style.setProperty(
+            '--response',
+            endTime(events) + beat + 's'
+          );
         cue.current = window.setTimeout(
           () => {
             if (run.current !== id || document.hidden) return;
@@ -250,6 +294,12 @@ export default function SongStudio({
         );
       },
       elapsed => {
+        // Use the audio clock even for a replay recorded at the player's tempo.
+        if (progress.current)
+          progress.current.style.transform =
+            'scaleX(' +
+            Math.min(1, Math.max(0, (elapsed - start) / length)) +
+            ')';
         const beat = beatSeconds(style, sound.pace);
         const phase = Math.floor((elapsed - beat * 0.9) / beat);
         if (phase !== pulseRef.current) {
@@ -328,6 +378,22 @@ export default function SongStudio({
     }
     const take = [...entry, { degree: tapping ? 1 : degree, at }];
     setEntry(take);
+    const pad = keybed.current?.querySelector<HTMLElement>(
+      '[data-degree="' + (tapping ? 1 : degree) + '"]'
+    );
+    if (pad && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      pad.animate?.(
+        [
+          {
+            translate: '0 3px',
+            background: 'var(--wash)',
+            boxShadow: '0 1px var(--edge)',
+          },
+          { translate: '0 0' },
+        ],
+        { duration: 165, easing: 'ease-out' }
+      );
+    }
     const correctLength = take.length === answer.length;
     const assistedTake =
       assisted || along || (monitor && !tapping && answer.length > 1);
@@ -469,6 +535,7 @@ export default function SongStudio({
                     ][exercises.indexOf(mode)];
   const columns = notes.length > 8 ? 8 : notes.length;
   const inputProps = (n: number) => ({
+    'data-degree': n,
     disabled: !canEnter || full,
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
       if (e.button === 0) enter(n, performance.now());
@@ -487,11 +554,45 @@ export default function SongStudio({
   const natural = chromatic.filter(pc => !black(pc));
   const controls = piano && !isChord && !tapping;
   const displayDegree = (n: number) => (isChord ? names[n - 1] : String(n));
+  // Geometry uses the same public values as the text. A hidden note
+  // always sits on the center line, even while that note is sounding.
+  const visible = notes.map((degree, i) =>
+    !holes.includes(i) || (reveal && !(active && listen === 'mine'))
+      ? degree
+      : entry[holes.indexOf(i)]?.degree
+  );
+  const center = level === 0 && !harmonic ? 3 : 4;
+  const heights = visible.map(v =>
+    v && !tapping && !isChord
+      ? 50 + (center - v) * (notes.length > 8 ? 6 : 10)
+      : 50
+  );
+  const rows = notes.length / columns;
+  const left = (i: number) => ((i + 0.5) * 100) / columns;
+  const transport = running
+    ? t('Stop', '停止')
+    : heard
+      ? t('Replay', '重听')
+      : t('Play', '播放');
   return (
-    <div className="song">
+    <div
+      className="song"
+      data-stage={stage}
+      data-graded={graded}
+      data-enabled={canEnter}
+      data-listen={listen}
+      data-phrase={number}
+    >
       <header>
         <strong>
-          <MusicalNoteIcon />
+          <svg className="brand" aria-hidden="true" viewBox="0 0 32 32">
+            <path
+              stroke="currentColor"
+              strokeWidth="4.3"
+              strokeLinecap="round"
+              d="M4 15v5M12 6v21M20 10v12M28 4v11"
+            />
+          </svg>
           Ear Trainer
         </strong>
         <button
@@ -501,11 +602,15 @@ export default function SongStudio({
             drills();
           }}
         >
+          <Squares2X2Icon />
           {t('Drills', '专项')}
         </button>
-        <button className="lab" onClick={() => open('lab')}>
+        <button
+          className="lab"
+          aria-label={t('Lab', '开发')}
+          onClick={() => open('lab')}
+        >
           <AdjustmentsHorizontalIcon />
-          {t('Lab', '开发')}
         </button>
       </header>
       <nav aria-label={t('Song practice', '歌曲练习')}>
@@ -517,15 +622,17 @@ export default function SongStudio({
               if (m !== mode) choose(m);
             }}
           >
+            <Glyph name={m} />
             {titles[i]}
           </button>
         ))}
       </nav>
       <div className="toolbar">
         <button className="length" onClick={() => open('levels')}>
+          <Glyph name="bars" />
           {levels[harmonic ? Math.max(1, level) : level]} <ChevronDownIcon />
         </button>
-        <div className="styles">
+        <div className="styles" data-style={genre}>
           {(['Pop', 'Jazz'] as Genre[]).map(s => (
             <button
               key={s}
@@ -544,91 +651,162 @@ export default function SongStudio({
         </div>
       </div>
       <section className="song-stage">
-        <div className="turn" role="status">
+        <div
+          className={stage === 'error' ? 'turn error' : 'turn visually-hidden'}
+          role="status"
+        >
           {state}
-          {hands
-            ? ' · ' + t('Hands free', '免手操作')
-            : assisted
-              ? ' · ' + t('Assisted', '辅助')
-              : ''}
+          {hands ? ' · ' + t('Hands free', '免手操作') : ''}
           {synth ? ' · Synth' : ''}
         </div>
-        <div
-          className={
-            'music-line' +
-            (notes.length > 4 ? ' dense' : '') +
-            (isChord ? ' changes' : '')
-          }
-          style={{
-            gridTemplateColumns: 'repeat(' + columns + ',minmax(0,1fr))',
-          }}
-        >
-          {notes.map((degree, i) => {
-            const target = holes.indexOf(i);
-            const known = target === -1;
-            const filled = entry[target]?.degree;
-            const hidden = !known && !reveal && !filled;
-            const value =
-              known || (reveal && !(active && listen === 'mine'))
-                ? degree
-                : filled;
-            const miss = graded && target >= 0 && !tapping && degree !== filled;
-            const earlyLate = graded && timing?.close[target] === false;
-            const estimate = timing?.estimates[target];
-            const span = (beats[i + 1] ?? count * 8) - beats[i];
-            return (
-              <div
-                key={i}
-                className={
-                  'symbol' +
-                  (known ? '' : ' test') +
-                  (slot === i && active ? ' now' : '') +
-                  (miss || earlyLate ? ' off' : '') +
-                  (i % 4 === 0 && i && !harmonic ? ' measure' : '')
-                }
-                aria-current={slot === i && active ? 'step' : undefined}
+        <div className="score-area">
+          <div className="ruler" aria-hidden="true">
+            <span>
+              <svg
+                width="12"
+                height="16"
+                viewBox="0 0 12 16"
+                fill="currentColor"
               >
-                <div
+                <ellipse
+                  cx="4"
+                  cy="12"
+                  rx="3.7"
+                  ry="2.6"
+                  transform="rotate(-22 4 12)"
+                />
+                <path d="M6.1 1h1.5v11H6.1z" />
+              </svg>{' '}
+              = {Math.round(60 / beat)}
+            </span>
+            <div className="meter">
+              {[0, 1, 2, 3].map(i => (
+                <i
+                  key={i}
                   className={
-                    hidden
-                      ? 'hole'
-                      : span === 1
-                        ? 'short'
-                        : span === 3
-                          ? 'dotted'
-                          : span === 4 && !harmonic
-                            ? 'long'
-                            : ''
+                    active && pulse >= 0 && pulse % 4 === i ? 'lit' : ''
                   }
+                />
+              ))}
+            </div>
+            <span>{synth ? t('Synth', '合成音') : '4/4'}</span>
+          </div>
+          <div
+            className={
+              'music-line' +
+              (notes.length > 4 ? ' dense' : '') +
+              (rows > 1 ? ' double' : '') +
+              (isChord ? ' changes' : '')
+            }
+            style={{
+              gridTemplateRows: 'repeat(' + rows + ',minmax(0,1fr))',
+              gridTemplateColumns: 'repeat(' + columns + ',minmax(0,1fr))',
+            }}
+          >
+            {Array.from({ length: rows }, (_, row) => (
+              <svg
+                key={row}
+                className="stave"
+                aria-hidden="true"
+                style={{
+                  top: (row * 100) / rows + '%',
+                  height: 100 / rows + '%',
+                }}
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+              >
+                {[20, 30, 40, 50, 60, 70, 80].map(y => (
+                  <path key={y} className="rule" d={'M0 ' + y + 'H100'} />
+                ))}
+                {heights
+                  .slice(row * columns, row * columns + columns - 1)
+                  .map((y, j) => {
+                    const i = row * columns + j;
+                    const mid = ((j + 1) * 100) / columns;
+                    const end = heights[i + 1];
+                    return (
+                      <path
+                        key={'arc' + j}
+                        className={
+                          'arc' +
+                          (!visible[i] || !visible[i + 1] ? ' unknown' : '')
+                        }
+                        d={`M${left(j)} ${y} C${mid} ${y} ${mid} ${end} ${left(j + 1)} ${end}`}
+                      />
+                    );
+                  })}
+              </svg>
+            ))}
+            {notes.map((degree, i) => {
+              const target = holes.indexOf(i);
+              const known = target === -1;
+              const filled = entry[target]?.degree;
+              const hidden = !known && !reveal && !filled;
+              const value = visible[i];
+              const miss =
+                graded && target >= 0 && !tapping && degree !== filled;
+              const earlyLate = graded && timing?.close[target] === false;
+              const estimate = timing?.estimates[target];
+              const span = (beats[i + 1] ?? count * 8) - beats[i];
+              return (
+                <div
+                  key={[mode, level, seed, i].join('-')}
+                  style={{ top: heights[i] - 50 + '%' }}
+                  className={
+                    'symbol' +
+                    (known ? '' : ' test') +
+                    (slot === i && active ? ' now' : '') +
+                    (miss || earlyLate ? ' off' : '') +
+                    (i % 4 === 0 && i && !harmonic ? ' measure' : '')
+                  }
+                  aria-current={slot === i && active ? 'step' : undefined}
                 >
-                  {tapping
-                    ? filled || reveal
-                      ? '●'
-                      : '○'
-                    : hidden
-                      ? '?'
-                      : displayDegree(value)}
+                  <div
+                    className={
+                      hidden
+                        ? 'hole'
+                        : span === 1
+                          ? 'short'
+                          : span === 3
+                            ? 'dotted'
+                            : span === 4 && !harmonic
+                              ? 'long'
+                              : ''
+                    }
+                  >
+                    {tapping
+                      ? filled || reveal
+                        ? '●'
+                        : '○'
+                      : hidden
+                        ? '?'
+                        : displayDegree(value)}
+                  </div>
+                  {graded && !known && !tapping && (
+                    <b aria-hidden="true">
+                      {miss ? <XMarkIcon /> : <CheckIcon />}
+                    </b>
+                  )}
+                  <small
+                    style={
+                      rows > 1 ? { top: 131 - heights[i] + '%' } : undefined
+                    }
+                  >
+                    {miss
+                      ? t('you ', '你 ') + displayDegree(filled)
+                      : reveal && estimate
+                        ? (lengths[estimate] || '>2') + (earlyLate ? '!' : '')
+                        : tapping || hidden || isChord
+                          ? ''
+                          : solfege[value - 1]}
+                  </small>
                 </div>
-                <small>
-                  {miss
-                    ? t('you ', '你 ') + displayDegree(filled)
-                    : reveal && estimate
-                      ? (lengths[estimate] || '>2') + (earlyLate ? '!' : '')
-                      : tapping || hidden || isChord
-                        ? ''
-                        : solfege[value - 1]}
-                </small>
-              </div>
-            );
-          })}
-        </div>
-        <div className="meter" aria-hidden="true">
-          {[0, 1, 2, 3].map(i => (
-            <i
-              key={i}
-              className={active && pulse >= 0 && pulse % 4 === i ? 'lit' : ''}
-            />
-          ))}
+              );
+            })}
+          </div>
+          <div className="track" aria-hidden="true">
+            <div ref={progress} />
+          </div>
         </div>
         <div className="result" aria-live="polite">
           {graded ? (
@@ -652,45 +830,98 @@ export default function SongStudio({
                     : t('Timing unclear', '节奏不确定')}
                 </span>
               )}
+              <button onClick={() => perform('solo')}>
+                <SpeakerWaveIcon />
+                {t('Solo', '单独听')}
+              </button>
             </>
-          ) : hands ? (
-            t('Listen · respond · compare', '听 · 弹唱 · 对照')
-          ) : (
-            t('Phrase ', '乐句 ') +
-            number +
-            '  ·  ' +
-            Math.round(60 / beat) +
-            ' BPM'
-          )}
+          ) : !hands && holes.length > 1 && !tapping ? (
+            <>
+              <button
+                disabled={!entry.length || running}
+                onClick={() => {
+                  setEntry(entry.slice(0, -1));
+                  setAssisted(true);
+                }}
+              >
+                <ArrowUturnLeftIcon />
+                {t('Undo', '撤销')}
+              </button>
+              {!quick && (
+                <button
+                  disabled={!full || running}
+                  onClick={() => finish(entry, assisted)}
+                >
+                  <CheckIcon />
+                  {t('Check', '核对')}
+                </button>
+              )}
+            </>
+          ) : null}
         </div>
       </section>
-      <div className="song-controls">
-        <div className="actions">
+      <div className="song-controls" ref={keybed}>
+        <div className="transport">
+          {graded ? (
+            <button className="side" onClick={() => perform('mine')}>
+              <SignalIcon />
+              {t('Your take', '你的演奏')}
+            </button>
+          ) : (
+            <button
+              className="side"
+              disabled={running}
+              onClick={() => {
+                keys.stop();
+                setSound({
+                  ...sound,
+                  instrument:
+                    sound.instrument === 'piano' ? 'guitar-acoustic' : 'piano',
+                });
+              }}
+            >
+              <Glyph name={sound.instrument === 'piano' ? 'piano' : 'guitar'} />
+              {sound.instrument === 'piano'
+                ? t('Piano', '钢琴')
+                : t('Guitar', '吉他')}
+            </button>
+          )}
           <button
-            className="primary"
+            className="play"
+            aria-label={transport}
             onClick={() => (running ? stop() : perform())}
           >
-            {running ? <StopIcon /> : heard ? <ArrowPathIcon /> : <PlayIcon />}
-            {running
-              ? t('Stop', '停止')
-              : heard
-                ? t('Replay', '重听')
-                : t('Play', '播放')}
+            {stage === 'loading' ? (
+              <ArrowPathIcon className="loading" />
+            ) : running ? (
+              <StopIcon />
+            ) : heard ? (
+              <ArrowPathIcon />
+            ) : (
+              <PlayIcon />
+            )}
           </button>
           {graded ? (
-            <button className="primary" onClick={next}>
-              {t('Next', '下一句')}
+            <button className="side next" onClick={next}>
               <ArrowRightIcon />
+              {t('Next', '下一句')}
             </button>
           ) : mode === 'fill' ? (
             <button
+              className="side"
               disabled={running || hands}
               onClick={() => perform('space')}
             >
+              <Glyph name="gap" />
               {t('Leave a gap', '留空跟唱')}
             </button>
           ) : (
-            <button disabled={running || hands} onClick={() => perform('solo')}>
+            <button
+              className="side"
+              disabled={running || hands}
+              onClick={() => perform('solo')}
+            >
+              <SpeakerWaveIcon />
               {t('Solo', '单独听')}
             </button>
           )}
@@ -707,6 +938,7 @@ export default function SongStudio({
           </button>
         ) : tapping ? (
           <button className="tap-pad" {...inputProps(1)}>
+            <HandRaisedIcon />
             {t('Tap', '拍')} · {pressed}/{answer.length}
           </button>
         ) : controls ? (
@@ -744,10 +976,12 @@ export default function SongStudio({
           </div>
         ) : (
           <div
-            className={'note-keys ' + (isChord ? 'harmony' : '')}
+            className={
+              'note-keys ' + (isChord ? 'harmony' : span === 7 ? 'seven' : '')
+            }
             style={{
               gridTemplateColumns:
-                'repeat(' + (isChord ? 3 : span === 7 ? 4 : 5) + ', 1fr)',
+                'repeat(' + (isChord ? 3 : span === 7 ? 8 : 5) + ', 1fr)',
             }}
           >
             {Array.from({ length: isChord ? 6 : span }, (_, i) => (
@@ -758,56 +992,6 @@ export default function SongStudio({
             ))}
           </div>
         )}
-        <div className="song-tools">
-          {graded ? (
-            <>
-              <button onClick={() => perform('mine')}>
-                {t('Your take', '你的演奏')}
-              </button>
-              <button onClick={() => perform('solo')}>
-                {t('Solo', '单独听')}
-              </button>
-            </>
-          ) : !hands && holes.length > 1 ? (
-            <>
-              <button
-                disabled={!entry.length || running}
-                onClick={() => {
-                  setEntry(entry.slice(0, -1));
-                  setAssisted(true);
-                }}
-              >
-                {t('Undo', '撤销')}
-              </button>
-              <button
-                disabled={!full || running}
-                onClick={() => finish(entry, assisted)}
-              >
-                {t('Check', '核对')}
-              </button>
-            </>
-          ) : (
-            <button
-              disabled={running}
-              onClick={() => {
-                keys.stop();
-                setSound({
-                  ...sound,
-                  instrument:
-                    sound.instrument === 'piano' ? 'guitar-acoustic' : 'piano',
-                });
-              }}
-            >
-              {sound.instrument === 'piano'
-                ? t('Piano ⇄', '钢琴 ⇄')
-                : t('Guitar ⇄', '吉他 ⇄')}
-            </button>
-          )}
-          <span>
-            {t('First', '首次')} {stats.hit}/{stats.first} ·{' '}
-            {t('Aided', '辅助')} {stats.extra}
-          </span>
-        </div>
       </div>
       <dialog ref={dialog} aria-labelledby="song-panel">
         <header>
@@ -842,6 +1026,10 @@ export default function SongStudio({
           )
         ) : (
           <>
+            <div className="song-tools">
+              {t('First', '首次')} {stats.hit}/{stats.first} ·{' '}
+              {t('Aided', '辅助')} {stats.extra}
+            </div>
             <label>
               {t('Answer with', '输入方式')}
               <select

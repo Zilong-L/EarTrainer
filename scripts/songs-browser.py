@@ -37,6 +37,12 @@ with sync_playwright() as tools:
     def field(name):
         return loc("dialog[open] label").filter(has_text=re.compile("^" + re.escape(name))).locator("select,input")
 
+    def clean():
+        text = page.evaluate("""() => [...document.querySelectorAll('.song .turn,.instrument .eyebrow,footer,.song-tools')]
+          .filter(n=>!n.closest('dialog') && getComputedStyle(n).clipPath==='none').map(n=>n.innerText).join(' ')""")
+        assert not text, text
+
+    clean()
     tap("One bar")
     loc(".song .lesson").last.tap()
     for mode in ["Fill in","Echo","Tap","Bass","Chords"]:
@@ -49,12 +55,18 @@ with sync_playwright() as tools:
     loc(".song .length").tap()
     loc(".song .lesson").first.tap()
     assert loc(".music-line .symbol > div").all_text_contents() == ["3","?","5","4"]
+    before = loc(".play").bounding_box()
     tap("Play")
     wait_input()
     assert button("Stop").is_visible()
     loc(".song .hole").wait_for()
     loc(".note-keys button").first.tap()
+    clean()
+    after = loc(".play").bounding_box()
+    assert before == after, (before,after)
+    tap("Lab")
     assert "First 1/1" in loc(".song-tools").inner_text()
+    tap("Close")
     fits()
     tap("Jazz")
     loc(".symbol.now").first.wait_for()
@@ -70,7 +82,10 @@ with sync_playwright() as tools:
         page.keyboard.press(key)
         page.wait_for_timeout(300)
     assert "Pitch 4/4" in loc(".result").inner_text() and "Rhythm 3/3" in loc(".result").inner_text()
+    tap("Lab")
     assert "Aided 1" in loc(".song-tools").inner_text()
+    tap("Close")
+    clean()
     fits()
     tap("Tap")
     tap("Play")
@@ -108,16 +123,17 @@ with sync_playwright() as tools:
     tap("Play")
     wait_input()
     page.evaluate("sendNote(67)")
-    page.get_by_text("Phrase 2",exact=False).wait_for()
+    loc(".song[data-phrase='2']").wait_for()
     tap("Stop")
     tap("Lab")
     field("Auto-next on correct").uncheck()
     field("Hands-free loop").check()
     tap("Close")
     tap("Play")
-    page.get_by_text("Your turn · Hands free",exact=True).wait_for()
-    page.get_by_text("Compare · Hands free",exact=True).wait_for()
-    page.get_by_text("Next phrase · Hands free",exact=True).wait_for()
+    loc(".song[data-stage='wait'][data-listen='song']").wait_for()
+    clean()
+    loc(".song[data-stage='show']").wait_for()
+    loc(".song[data-stage='wait'][data-listen='show']").wait_for()
     tap("Return to input")
     print("G major, guitar, MIDI mock, keyboard, two gaps, automatic next and hands-free passed")
     for m in ["Bass","Chords"]:

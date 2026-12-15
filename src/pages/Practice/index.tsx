@@ -386,12 +386,20 @@ export default function Practice() {
             <span>{((number - 1) % 6) + 1} / 6</span>
           </div>
           <section className="resonance">
-            <div role="status" className="eyebrow">
+            <div
+              role="status"
+              className={
+                slot === failed ? 'eyebrow' : 'eyebrow visually-hidden'
+              }
+            >
               {status}
               {synth ? t(' · Synth', ' · 合成音') : ''}
               {help ? t(' · Assisted', ' · 辅助') : ''}
             </div>
             <h1 className="visually-hidden">{title}</h1>
+            {synth && (
+              <span className="fallback-sound">{t('Synth', '合成音')}</span>
+            )}
             <Timeline
               ref={timeline}
               events={notes}
@@ -405,11 +413,7 @@ export default function Practice() {
                   {t('Heard', '原句')} <b>{label(q.answer)}</b>
                   <br />
                   {result.correct ? (
-                    help ? (
-                      t('With help', '有辅助')
-                    ) : (
-                      t('First listen', '首次听辨')
-                    )
+                    <span aria-hidden="true">✓</span>
                   ) : (
                     <>
                       {t('Yours', '作答')} <b>{label(input)}</b>
@@ -586,11 +590,6 @@ export default function Practice() {
                 </>
               ) : null}
             </div>
-            <footer>
-              {t('First listen', '首次听辨')} {stats.hits}/{stats.tries}{' '}
-              <span>·</span> {t('Assisted', '辅助')} {stats.helpedHits}/
-              {stats.helped}
-            </footer>
           </div>
         </div>
       )}
@@ -634,6 +633,11 @@ export default function Practice() {
           </>
         ) : panel === 'settings' ? (
           <>
+            <footer>
+              {t('First listen', '首次听辨')} {stats.hits}/{stats.tries}{' '}
+              <span>·</span> {t('Assisted', '辅助')} {stats.helpedHits}/
+              {stats.helped}
+            </footer>
             <label>
               {t('Fixed key', '固定调性')}
               <select
