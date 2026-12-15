@@ -1,0 +1,4 @@
+Piano, acoustic guitar and legacy instrument samples by N. P. Brosowsky
+https://github.com/nbrosowsky/tonejs-instruments
+Creative Commons Attribution 3.0 https://creativecommons.org/licenses/by/3.0/
+Adaptations in keys/ use trimmed, faded mono excerpts resampled to 32 kHz and encoded to MP3.

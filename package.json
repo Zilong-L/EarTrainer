@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
+    "test": "node --import tsx --test scripts/practice.test.ts",
     "dev": "vite --host",
     "build": "vite build",
     "lint": "eslint .",
@@ -11,7 +12,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "preview": "vite preview",
-    "postbuild": "bash scripts/update-html.sh"
+    "postbuild": "bash scripts/update-html.sh && node scripts/compact-samples.mjs"
   },
   "dependencies": {
     "@emotion/react": "^11.11.4",

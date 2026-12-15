@@ -13,7 +13,7 @@ import Button from '@components/Button';
 
 // Lazy load components
 const ChordTrainer = lazy(() => import('./ChordTrainer'));
-const Intro = lazy(() => import('./Intro'));
+const Practice = lazy(() => import('./Practice'));
 const DegreeTrainer = lazy(
   () => import('@EarTrainers/DegreeTrainer/DegreeTrainer')
 );
@@ -95,6 +95,14 @@ const ThemedContent: React.FC = () => {
     setIsDark(prev => !prev);
   };
 
+  if (location.pathname === '/' || location.pathname === '/ear-trainer') {
+    return (
+      <Suspense fallback={<LoadingSpinner />}>
+        <Practice />
+      </Suspense>
+    );
+  }
+
   return (
     <div
       className={`${i18n.language === 'zh' ? 'font-chinese' : 'font-chewy'} relative`}
@@ -102,8 +110,6 @@ const ThemedContent: React.FC = () => {
       <AnimatePresence mode="wait">
         <Suspense fallback={<LoadingSpinner />}>
           <Routes location={location}>
-            <Route path="/" element={<Intro />} />
-
             <Route
               path="/chord-trainer/*"
               element={
@@ -114,22 +120,6 @@ const ThemedContent: React.FC = () => {
                 </Suspense>
               }
             ></Route>
-
-            <Route
-              path="/ear-trainer"
-              element={
-                <motion.div
-                  key={location.pathname}
-                  initial={location.pathname === '/' ? {} : { opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={location.pathname === '/' ? {} : { opacity: 0 }}
-                  transition={{ duration: 0.3 }}
-                  style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
-                >
-                  <Intro />
-                </motion.div>
-              }
-            />
 
             <Route
               path="/ear-trainer/degree-trainer"
