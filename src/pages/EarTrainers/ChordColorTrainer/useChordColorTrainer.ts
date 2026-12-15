@@ -102,7 +102,7 @@ const useChordColorTrainer = (chordPlayOption: string) => {
     let reversedNotes; // Declare reversedNotes outside the switch
 
     switch (chordPlayOption) {
-      case 'random':
+      case 'random': {
         // Implement random chord play logic
         const randomNotes = [...notes].sort(() => Math.random() - 0.5);
         events = randomNotes.map((note, i) => ({
@@ -111,6 +111,7 @@ const useChordColorTrainer = (chordPlayOption: string) => {
           duration: 2 * t, // Sustain notes
         }));
         break;
+      }
       case 'ascending':
         // Implement ascending chord play logic
         events = notes.map((note, i) => ({
@@ -128,7 +129,7 @@ const useChordColorTrainer = (chordPlayOption: string) => {
           duration: 2 * t, // Sustain notes
         }));
         break;
-      default:
+      default: {
         // Default: Original pattern provided by user
         // 1. Upscale arpeggio
         const upscaleArpeggioEvents = notes.map((note, i) => ({
@@ -166,6 +167,7 @@ const useChordColorTrainer = (chordPlayOption: string) => {
           ...secondFullChordEvents,
         ];
         break;
+      }
       case 'block':
         // Implement block chord play logic
         events = notes.map(note => ({
